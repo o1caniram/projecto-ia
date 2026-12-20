@@ -1,0 +1,29 @@
+# Unity generated folders
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/
+[Rr]ecordings/
+
+# Build folders
+[Bb]uild/
+[Bb]uilds/
+
+# IDE generated files
+.vscode/
+.vs/
+.idea/
+*.csproj
+*.sln
+*.slnx
+*.user
+*.suo
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Crash reports
+sysinfo.txt
