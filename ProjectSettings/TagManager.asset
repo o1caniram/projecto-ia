@@ -6,6 +6,8 @@ TagManager:
   tags:
   - PlayerPaddle
   - AIPaddle
+  - TableSurface
+  - Net
   layers:
   - Default
   - TransparentFX
