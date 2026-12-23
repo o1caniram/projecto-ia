@@ -1313,7 +1313,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ControllerSimulator
   targetIp: 127.0.0.1
   targetPort: 5055
-  sendEnabled: 1
+  sendEnabled: 0
   sendRate: 60
   amplitudeX: 0.2
   amplitudeY: 0.2
@@ -1576,6 +1576,13 @@ MonoBehaviour:
   maxX: 0.68
   minY: 0.86
   maxY: 1.25
+  controllerReceiver: {fileID: 0}
+  controllerCenterX: 0
+  controllerCenterY: 1.055
+  controllerGainX: 2.5
+  controllerGainY: 1.25
+  followSmoothing: 50
+  logDiagnostics: 1
 --- !u!1 &1882444139
 GameObject:
   m_ObjectHideFlags: 0

@@ -144,6 +144,7 @@ public class ControllerApp : MonoBehaviour
             tracker.Calibrate();
     }
 
+
     private void UpdateReadouts()
     {
         if (!string.IsNullOrEmpty(hintMessage))
@@ -152,11 +153,13 @@ public class ControllerApp : MonoBehaviour
         }
         else if (!tracker.SensorsAvailable)
         {
-            statusText.text = "<color=#ffcc44>Sem sensores de movimento neste dispositivo</color>";
+            statusText.text =
+                "<color=#ffcc44>Sem sensores de movimento neste dispositivo</color>";
         }
         else if (isSending)
         {
-            statusText.text = $"<color=#3ddc84>A enviar ({sender.SentCount} pacotes)</color>";
+            statusText.text =
+                $"<color=#3ddc84>A enviar ({sender.SentCount} pacotes)</color>";
         }
         else
         {
@@ -164,12 +167,18 @@ public class ControllerApp : MonoBehaviour
         }
 
         Vector2 position = tracker.Position;
+        Vector3 acceleration = tracker.Acceleration;
+        Vector3 angularSpeed = tracker.AngularSpeed;
 
         debugText.text =
-            $"x: {position.x:F3} m\n" +
-            $"y: {position.y:F3} m\n" +
-            $"Giro: {tracker.AngularSpeed:F2} rad/s";
+            $"x: {position.x:F3}\n" +
+            $"y: {position.y:F3}\n" +
+            $"Aceleração: ({acceleration.x:F2}, " +
+            $"{acceleration.y:F2}, {acceleration.z:F2}) m/s²\n" +
+            $"Giroscópio: ({angularSpeed.x:F2}, " +
+            $"{angularSpeed.y:F2}, {angularSpeed.z:F2}) rad/s";
     }
+
 
     private Text CreateLabel(Transform parent, string name, string content, float y, float height, int fontSize, TextAnchor alignment)
     {
