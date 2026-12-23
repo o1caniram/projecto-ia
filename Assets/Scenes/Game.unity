@@ -408,6 +408,12 @@ MonoBehaviour:
   minY: 0.86
   maxY: 1.25
   errorMargin: 0.04
+  difficulty: 2
+  tableHeight: 0.785
+  bounceRestitution: 0.85
+  homeX: 0
+  homeY: 0.95
+  recoverySpeed: 2.5
 --- !u!1 &330585543
 GameObject:
   m_ObjectHideFlags: 0
