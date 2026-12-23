@@ -1,112 +1,150 @@
+
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Gyroscope = UnityEngine.InputSystem.Gyroscope;
 
-/// <summary>
-/// Classe responsável por rastrear o movimento do dispositivo móvel e disponibilizar a posição e rotação
-/// para o resto do jogo.
-/// </summary>
 public class MotionTracker : MonoBehaviour
 {
-    [Header("Integração do movimento")]
-    [Tooltip("Amortecimento da velocidade (1/s). Quanto maior, mais rápido o movimento se ajusta à posição real.")]
-    [SerializeField] private float velocityDamping = 1.0f;
+    [Header("Orientation Settings")]
+    [SerializeField] private float maxTiltAngle = 25f;
+    [SerializeField] private float smoothing = 12f;
+    [SerializeField] private float deadzone = 0.03f;
 
-    [Tooltip("Deslocamento máximo (metros) a partir da posição calibrada.")]
-    [SerializeField] private float maxDisplacement = 0.6f;
+    private AttitudeSensor attitudeSensor;
 
-    [Header("Detenção de repouso")]
-    [Tooltip("Abaixo desta aceleração (m/s²) o dispositivo é considerado em repouso.")]
-    [SerializeField] private float stillAccelerationThreshold = 0.12f;
-
-    [Tooltip("Abaixo desta velocidade angular (rad/s) o dispositivo é considerado em repouso.")]
-    [SerializeField] private float stillAngularThreshold = 0.25f;
-
-    [Tooltip("Tempo (s) em repouso antes de zerar a velocidade")]
-    [SerializeField] private float stillDuration = 0.12f;
-
-    private LinearAccelerationSensor linearAcceleration;
-    private Gyroscope gyroscope;
+    private Quaternion calibrationRotation;
 
     private Vector2 position;
-    private Vector2 velocity;
-    private float angularSpeed;
-    private float stillTimer;
+
+    private bool calibrated;
 
     public Vector2 Position => position;
-    public float AngularSpeed => angularSpeed;
-    public bool SensorsAvailable => linearAcceleration != null;
+
+    private Accelerometer accelerometer;
+
+    private Gyroscope gyroscope;
+
+    public bool SensorsAvailable => attitudeSensor != null;
+
+    public Vector3 Acceleration =>
+    accelerometer != null
+        ? accelerometer.acceleration.ReadValue()
+        : Vector3.zero;
+
+    public Vector3 AngularSpeed =>
+        gyroscope != null
+            ? gyroscope.angularVelocity.ReadValue()
+            : Vector3.zero;
 
     private void Awake()
     {
-        TryEnableSensors();
+        TryEnableSensor();
+    }
+
+    private void Start()
+    {
+        Calibrate();
     }
 
     private void Update()
     {
-        if (linearAcceleration == null)
+        if (attitudeSensor == null)
         {
-            TryEnableSensors();
-            if (linearAcceleration == null)
-                return;
-        }
-
-        Vector3 acceleration = linearAcceleration.acceleration.ReadValue();
-        angularSpeed = gyroscope != null ? gyroscope.angularVelocity.ReadValue().magnitude : 0f;
-
-        float dt = Mathf.Min(Time.deltaTime, 0.05f); // limitar grandes
-        if (dt <= 0f)
-            return;
-
-        Vector2 planarAcceleration = new Vector2(acceleration.x, acceleration.y);
-
-        bool still = planarAcceleration.magnitude < stillAccelerationThreshold && angularSpeed < stillAngularThreshold;
-
-        if (still)
-            stillTimer += dt;
-        else
-            stillTimer = 0f;
-
-        if (stillTimer >= stillDuration)
-        {
-            // Em repouso a velocidade é zerada
-            velocity = Vector2.zero;
+            TryEnableSensor();
             return;
         }
 
-        velocity += planarAcceleration * dt;
-        velocity *= Mathf.Exp(-velocityDamping * dt);
-        position += velocity * dt;
+        if (!calibrated)
+            return;
 
-        if (position.magnitude > maxDisplacement)
-        {
-            position = position.normalized * maxDisplacement;
-            velocity = Vector2.zero;
-        }
+        // 1. Obter a orientação actual.
+        Quaternion currentRotation =
+            attitudeSensor.attitude.ReadValue();
+
+        // 2. Calcular a diferença relativamente à calibração.
+        Quaternion relativeRotation =
+            Quaternion.Inverse(calibrationRotation) * currentRotation;
+
+        // 3. Extrair os ângulos de inclinação.
+        Vector3 angles = relativeRotation.eulerAngles;
+
+        float roll = Mathf.DeltaAngle(0f, angles.z);
+        float pitch = Mathf.DeltaAngle(0f, angles.x);
+
+        // 4. Converter os ângulos em valores normalizados.
+        float targetX = Mathf.Clamp(
+            -roll / maxTiltAngle, -1f, 1f
+        );
+
+        float targetY = Mathf.Clamp(
+            -pitch / maxTiltAngle, -1f, 1f
+        );
+
+        // 5. Aplicar zona morta.
+        targetX = ApplyDeadZone(targetX);
+        targetY = ApplyDeadZone(targetY);
+
+        Vector2 targetPosition = new Vector2(targetX, targetY);
+
+        // 6. Suavizar o movimento.
+        float factor = 1f - Mathf.Exp(-smoothing * Time.deltaTime);
+
+        position = Vector2.Lerp(
+            position,
+            targetPosition,
+            factor
+        );
+    }
+
+    private float ApplyDeadZone(float value)
+    {
+        if (Mathf.Abs(value) < deadzone)
+            return 0f;
+
+        return Mathf.Sign(value) *
+            (Mathf.Abs(value) - deadzone) / (1f - deadzone);
     }
 
     public void Calibrate()
     {
+        if (attitudeSensor == null)
+            TryEnableSensor();
+
+        if (attitudeSensor == null)
+        {
+            Debug.LogWarning(
+                "[MotionTracker] AttitudeSensor não disponível."
+            );
+
+            return;
+        }
+
+        calibrationRotation =
+            attitudeSensor.attitude.ReadValue();
+
         position = Vector2.zero;
-        velocity = Vector2.zero;
-        stillTimer = 0f;
+        calibrated = true;
+
+        Debug.Log("[MotionTracker] Calibração concluída.");
     }
 
-    private void TryEnableSensors()
+    private void TryEnableSensor()
     {
-        linearAcceleration = LinearAccelerationSensor.current;
+        attitudeSensor = AttitudeSensor.current;
+
+        if (attitudeSensor == null)
+            return;
+
+        InputSystem.EnableDevice(attitudeSensor);
+
+        attitudeSensor.samplingFrequency = 60;
+
+        accelerometer = Accelerometer.current;
+        if (accelerometer != null)
+            InputSystem.EnableDevice(accelerometer);
+
         gyroscope = Gyroscope.current;
-
-        if (linearAcceleration != null)
-        {
-            InputSystem.EnableDevice(linearAcceleration);
-            linearAcceleration.samplingFrequency = 60f;
-        }
-
         if (gyroscope != null)
-        {
             InputSystem.EnableDevice(gyroscope);
-            gyroscope.samplingFrequency = 60f;
-        }
     }
 }

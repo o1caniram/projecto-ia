@@ -3,7 +3,6 @@ using UnityEngine;
 /// <summary>
 /// HUD de debug para ver os pacotes do controlador em tempo real.
 /// </summary>
-
 public class ControllerDebugHud : MonoBehaviour
 {
     [SerializeField] private AndroidControllerReceiver receiver;
@@ -46,8 +45,18 @@ public class ControllerDebugHud : MonoBehaviour
 
         GUILayout.Label($"Controlador Android (UDP : {receiver.Port})", labelStyle);
         GUILayout.Label($"Estado: {stateText}", labelStyle);
-        GUILayout.Label($"v: {packet.v}  seq: {packet.seq}", labelStyle);
-        GUILayout.Label($"x: {packet.x:F3}m  y: {packet.y:F3}m", labelStyle);
+
+        if (packet != null)
+        {
+            GUILayout.Label($"v: {packet.v}  seq: {packet.seq}", labelStyle);
+            GUILayout.Label($"x: {packet.x:F3}  y: {packet.y:F3}", labelStyle);
+        }
+        else
+        {
+            GUILayout.Label("v: -  seq: -", labelStyle);
+            GUILayout.Label("x: -  y: -", labelStyle);
+        }
+
         GUILayout.Label($"Último pacote: {lastPacketText}", labelStyle);
 
         GUILayout.EndArea();
