@@ -1,0 +1,5 @@
+C:/Users/DORIOVOS/Documents/wonk1e/universidade/4th/I-semestre/AI/trabalhos-praticos/projecto-ia/projecto-ia/.utmp/RelWithDebInfo/2t3k356i/arm64-v8a/CMakeFiles/edit_cache.dir
+C:/Users/DORIOVOS/Documents/wonk1e/universidade/4th/I-semestre/AI/trabalhos-praticos/projecto-ia/projecto-ia/.utmp/RelWithDebInfo/2t3k356i/arm64-v8a/CMakeFiles/rebuild_cache.dir
+C:/Users/DORIOVOS/Documents/wonk1e/universidade/4th/I-semestre/AI/trabalhos-praticos/projecto-ia/projecto-ia/.utmp/RelWithDebInfo/2t3k356i/arm64-v8a/GameActivity/CMakeFiles/game.dir
+C:/Users/DORIOVOS/Documents/wonk1e/universidade/4th/I-semestre/AI/trabalhos-praticos/projecto-ia/projecto-ia/.utmp/RelWithDebInfo/2t3k356i/arm64-v8a/GameActivity/CMakeFiles/edit_cache.dir
+C:/Users/DORIOVOS/Documents/wonk1e/universidade/4th/I-semestre/AI/trabalhos-praticos/projecto-ia/projecto-ia/.utmp/RelWithDebInfo/2t3k356i/arm64-v8a/GameActivity/CMakeFiles/rebuild_cache.dir
