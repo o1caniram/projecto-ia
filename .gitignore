@@ -10,6 +10,11 @@
 # Build folders
 [Bb]uild/
 [Bb]uilds/
+.utmp/
+
+# Unity-generated metadata/settings that are not used by this project
+/Assets/Editor.meta
+/ProjectSettings/Packages/com.unity.dedicated-server/
 
 # IDE generated files
 .vscode/

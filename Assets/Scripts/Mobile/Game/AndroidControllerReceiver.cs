@@ -14,6 +14,13 @@ public class AndroidControllerReceiver : MonoBehaviour
     private UdpClient udpClient;
     private float lastPacketTime;
     private bool hasReceivedAnyPacket;
+    private bool serveRequestPending;
+    private bool hasSequence;
+    private int lastSequence;
+    private bool hasServeRequestId;
+    private int lastServeRequestId;
+    private IPEndPoint senderEndPoint;
+    private string senderSession;
 
     private ControllerPacket latest;
 
@@ -31,6 +38,13 @@ public class AndroidControllerReceiver : MonoBehaviour
     public bool IsConnected =>
         hasReceivedAnyPacket &&
         SecondsSinceLastPacket <= connectionTimeout;
+
+    public bool ConsumeServeRequest()
+    {
+        bool requestPending = serveRequestPending;
+        serveRequestPending = false;
+        return requestPending;
+    }
 
     private void Start()
     {
@@ -68,10 +82,54 @@ public class AndroidControllerReceiver : MonoBehaviour
                 ControllerPacket packet =
                     JsonUtility.FromJson<ControllerPacket>(json);
 
-                if (packet == null || packet.v != 1)
+                if (packet == null ||
+                    packet.v != ControllerPacket.CurrentVersion)
                     continue;
 
+                bool connectionTimedOut =
+                    !hasReceivedAnyPacket ||
+                    SecondsSinceLastPacket > connectionTimeout;
+                bool endpointChanged =
+                    senderEndPoint != null &&
+                    !senderEndPoint.Equals(remoteEndPoint);
+                bool sessionChanged =
+                    hasReceivedAnyPacket &&
+                    !string.Equals(
+                        senderSession,
+                        packet.senderSession,
+                        StringComparison.Ordinal);
+
+                if (!connectionTimedOut && (endpointChanged || sessionChanged))
+                    continue;
+
+                if (connectionTimedOut)
+                {
+                    hasSequence = false;
+                    if (endpointChanged || sessionChanged || senderEndPoint == null)
+                    {
+                        hasServeRequestId = false;
+                        lastServeRequestId = 0;
+                    }
+                }
+
+                if (hasSequence && !IsNewerSequence(packet.seq, lastSequence))
+                    continue;
+
+                if (packet.serve &&
+                    packet.serveRequestId != 0 &&
+                    (!hasServeRequestId ||
+                     IsNewerSequence(packet.serveRequestId, lastServeRequestId)))
+                {
+                    serveRequestPending = true;
+                    lastServeRequestId = packet.serveRequestId;
+                    hasServeRequestId = true;
+                }
+
                 latest = packet;
+                senderEndPoint = remoteEndPoint;
+                senderSession = packet.senderSession;
+                lastSequence = packet.seq;
+                hasSequence = true;
                 lastPacketTime = Time.realtimeSinceStartup;
                 hasReceivedAnyPacket = true;
             }
@@ -88,6 +146,11 @@ public class AndroidControllerReceiver : MonoBehaviour
                 "[AndroidControllerReceiver] Erro: " + e.Message
             );
         }
+    }
+
+    private static bool IsNewerSequence(int candidate, int previous)
+    {
+        return unchecked(candidate - previous) > 0;
     }
 
     private void OnDestroy()

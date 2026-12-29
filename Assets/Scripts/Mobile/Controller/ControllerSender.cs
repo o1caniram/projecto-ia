@@ -1,3 +1,4 @@
+using System;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -15,6 +16,7 @@ public class ControllerSender : MonoBehaviour
 
     private UdpClient udpClient;
     private IPEndPoint target;
+    private string senderSession;
     private int sequence;
     private long sentCount;
     private long failedCount;
@@ -26,6 +28,7 @@ public class ControllerSender : MonoBehaviour
     private void Awake()
     {
         udpClient = new UdpClient();
+        senderSession = Guid.NewGuid().ToString("N");
     }
 
     /// <summary>
@@ -49,17 +52,27 @@ public class ControllerSender : MonoBehaviour
         target = null;
     }
 
-    public void Send(Vector2 position)
+    public void Send(
+        Vector2 position,
+        float depth,
+        float power,
+        bool serve = false,
+        int serveRequestId = 0)
     {
         if (target == null || udpClient == null)
             return;
 
         ControllerPacket packet = new ControllerPacket
         {
-            v = 1,
+            v = ControllerPacket.CurrentVersion,
             seq = sequence++,
+            senderSession = senderSession,
             x = position.x,
-            y = position.y
+            y = position.y,
+            z = depth,
+            power = power,
+            serve = serve && serveRequestId != 0,
+            serveRequestId = serveRequestId
         };
 
         string json = JsonUtility.ToJson(packet);

@@ -1,6 +1,7 @@
 
 using UnityEngine;
 using TMPro;
+using System;
 
 public class ScoreManager : MonoBehaviour
 {
@@ -12,6 +13,23 @@ public class ScoreManager : MonoBehaviour
     private const int PointsToWin = 11;
     private bool gameFinished = false;
     public bool IsGameFinished => gameFinished;
+    public int PlayerScore => playerScore;
+    public int AIScore => aiScore;
+    public bool IsPlayerWinner => playerScore > aiScore;
+
+    public event Action<bool> MatchFinished;
+    public bool IsPlayerServing
+    {
+        get
+        {
+            int pointsPlayed = playerScore + aiScore;
+
+            if (playerScore >= 10 && aiScore >= 10)
+                return (pointsPlayed - 20) % 2 == 0;
+
+            return (pointsPlayed / 2) % 2 == 0;
+        }
+    }
 
     public void AddPlayerPoint()
     {
@@ -45,12 +63,14 @@ public class ScoreManager : MonoBehaviour
         {
             gameFinished = true;
             Debug.Log("FIM DE JOGO! O JOGADOR VENCEU!");
+            MatchFinished?.Invoke(true);
         }
         else if (aiScore >= PointsToWin &&
                  aiScore - playerScore >= 2)
         {
             gameFinished = true;
             Debug.Log("FIM DE JOGO! A IA VENCEU!");
+            MatchFinished?.Invoke(false);
         }
     }
 
@@ -66,12 +86,15 @@ public class ScoreManager : MonoBehaviour
 
     private void UpdateScoreUI()
     {
-        playerScoreText.text = playerScore.ToString();
-        aiScoreText.text = aiScore.ToString();
+        if (playerScoreText != null)
+            playerScoreText.text = playerScore.ToString();
+        if (aiScoreText != null)
+            aiScoreText.text = aiScore.ToString();
     }
 
     private void Start()
     {
         UpdateScoreUI();
     }
+
 }

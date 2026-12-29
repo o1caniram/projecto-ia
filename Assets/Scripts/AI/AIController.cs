@@ -24,10 +24,15 @@ public class AIController : MonoBehaviour
 
     [Header("Difficulty")]
     [SerializeField] private AIDifficulty difficulty = AIDifficulty.Medium;
+    private BallLandingIndicator landingIndicator;
 
     [Header("Bounce Prediction")]
     [SerializeField] private float tableHeight = 0.785f;
     [SerializeField] private float bounceRestitution = 0.85f;
+    [SerializeField] private float tableHalfWidth = 0.7625f;
+    [SerializeField] private float tableHalfLength = 1.37f;
+    [SerializeField] private float paddleHalfWidth = 0.075f;
+    [SerializeField] private float paddleHalfHeight = 0.125f;
 
     [Header("Recovery Position")]
     [SerializeField] private float homeX = 0f;
@@ -51,18 +56,7 @@ public class AIController : MonoBehaviour
         {
             wasBallComingToAI = false;
 
-            Vector3 homePosition = new Vector3(
-                homeX,
-                homeY,
-                transform.position.z
-            );
-
-            transform.position = Vector3.MoveTowards(
-                transform.position,
-                homePosition,
-                recoverySpeed * Time.deltaTime
-            );
-
+            MoveToHomePosition();
             return;
         }
 
@@ -84,7 +78,12 @@ public class AIController : MonoBehaviour
         }
 
         // Prever onde a bola estará
-        Vector3 predictedPosition = PredictBallPosition();
+        Vector3 predictedPosition;
+        if (!TryPredictBallPosition(out predictedPosition))
+        {
+            MoveToHomePosition();
+            return;
+        }
 
         float targetX = predictedPosition.x + errorX;
         float targetY = predictedPosition.y + errorY;
@@ -115,30 +114,44 @@ public class AIController : MonoBehaviour
     }
     private void Awake()
     {
-        ConfigureDifficulty();
+        SetDifficulty(difficulty);
 
         if (ball != null)
         {
             ballRb = ball.GetComponent<Rigidbody>();
         }
+
+        landingIndicator = GetComponent<BallLandingIndicator>();
+        if (landingIndicator == null)
+            landingIndicator = gameObject.AddComponent<BallLandingIndicator>();
+
+        landingIndicator.Initialize(ball, difficulty, tableHeight, bounceRestitution);
+    }
+
+    public void SetDifficulty(AIDifficulty newDifficulty)
+    {
+        difficulty = System.Enum.IsDefined(typeof(AIDifficulty), newDifficulty)
+            ? newDifficulty
+            : AIDifficulty.Medium;
+        ConfigureDifficulty();
+
+        if (landingIndicator != null)
+            landingIndicator.SetDifficulty(difficulty);
     }
 
 
-    private Vector3 PredictBallPosition()
+    private bool TryPredictBallPosition(out Vector3 predictedPosition)
     {
-        Vector3 predictedPosition = ball.position;
+        // Start from the live rigidbody state each frame so Unity-resolved
+        // net or paddle deflections are reflected without guessing future hits.
+        predictedPosition = ball.position;
         Vector3 predictedVelocity = ballRb.linearVelocity;
 
-        // Altura do centro da bola quando toca na mesa
         float bounceHeight = tableHeight + 0.02f;
-
-        // Dimensões da mesa
-        float tableHalfWidth = 0.7625f;
-        float tableHalfLength = 1.37f;
-
-        // Pequenos intervalos de simulação
         float simulationStep = 0.01f;
         float elapsedTime = 0f;
+        float paddleReach = Mathf.Max(Mathf.Abs(minX), Mathf.Abs(maxX)) +
+                            paddleHalfWidth;
 
         while (elapsedTime < predictionTime)
         {
@@ -147,46 +160,82 @@ public class AIController : MonoBehaviour
                 predictionTime - elapsedTime
             );
 
-            Vector3 previousPosition = predictedPosition;
-
-            // Aplicar gravidade
-            predictedVelocity.y += Physics.gravity.y * delta;
-
-            // Actualizar posição
-            predictedPosition += predictedVelocity * delta;
+            SimulateTrajectoryStep(
+                ref predictedPosition,
+                ref predictedVelocity,
+                delta,
+                bounceHeight,
+                bounceRestitution,
+                tableHalfWidth,
+                tableHalfLength
+            );
 
             elapsedTime += delta;
 
-            // Verificar se a bola tocou na superfície da mesa
-            bool touchedTable =
-                previousPosition.y > bounceHeight &&
-                predictedPosition.y <= bounceHeight &&
-                predictedVelocity.y < 0f;
+            if (predictedPosition.y < minY - paddleHalfHeight)
+                return false;
 
-            if (touchedTable)
-            {
-                bool insideTable =
-                    Mathf.Abs(predictedPosition.x) <= tableHalfWidth &&
-                    Mathf.Abs(predictedPosition.z) <= tableHalfLength;
+            if (Mathf.Abs(predictedPosition.x) > paddleReach)
+                return false;
 
-                if (insideTable)
-                {
-                    // Corrigir a posição e simular o ressalto
-                    predictedPosition.y = bounceHeight;
-
-                    predictedVelocity.y =
-                        -predictedVelocity.y * bounceRestitution;
-                }
-            }
-
-            // Parar quando a bola chegar à zona da raquete
             if (predictedPosition.z >= transform.position.z)
             {
-                break;
+                return predictedPosition.y >= minY - paddleHalfHeight &&
+                       predictedPosition.y <= maxY + paddleHalfHeight;
             }
         }
 
-        return predictedPosition;
+        return true;
+    }
+
+    private void MoveToHomePosition()
+    {
+        Vector3 homePosition = new Vector3(
+            homeX,
+            homeY,
+            transform.position.z
+        );
+
+        transform.position = Vector3.MoveTowards(
+            transform.position,
+            homePosition,
+            recoverySpeed * Time.deltaTime
+        );
+    }
+
+    internal static bool SimulateTrajectoryStep(
+        ref Vector3 position,
+        ref Vector3 velocity,
+        float deltaTime,
+        float bounceHeight,
+        float bounceRestitution,
+        float tableHalfWidth,
+        float tableHalfLength
+    )
+    {
+        Vector3 previousPosition = position;
+        velocity.y += Physics.gravity.y * deltaTime;
+        position += velocity * deltaTime;
+
+        bool touchedTable =
+            previousPosition.y > bounceHeight &&
+            position.y <= bounceHeight &&
+            velocity.y < 0f;
+
+        if (!touchedTable)
+            return false;
+
+        bool insideTable =
+            Mathf.Abs(position.x) <= tableHalfWidth &&
+            Mathf.Abs(position.z) <= tableHalfLength;
+
+        if (insideTable)
+        {
+            position.y = bounceHeight;
+            velocity.y = -velocity.y * bounceRestitution;
+        }
+
+        return true;
     }
 
 

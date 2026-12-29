@@ -15,7 +15,7 @@ public class ControllerDebugHud : MonoBehaviour
         if (receiver == null)
             receiver = GetComponent<AndroidControllerReceiver>();
         if (receiver == null)
-            receiver = FindFirstObjectByType<AndroidControllerReceiver>();
+            receiver = FindAnyObjectByType<AndroidControllerReceiver>();
     }
 
     private void OnGUI()
@@ -49,7 +49,14 @@ public class ControllerDebugHud : MonoBehaviour
         if (packet != null)
         {
             GUILayout.Label($"v: {packet.v}  seq: {packet.seq}", labelStyle);
-            GUILayout.Label($"x: {packet.x:F3}  y: {packet.y:F3}", labelStyle);
+            GUILayout.Label(
+                $"x: {packet.x:F3}  y: {packet.y:F3}  z: {packet.z:F3}",
+                labelStyle
+            );
+            GUILayout.Label(
+                $"Potência: {packet.power:P0}",
+                labelStyle
+            );
         }
         else
         {

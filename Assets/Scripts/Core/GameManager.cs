@@ -1,6 +1,220 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
-public class GameManager
+public class GameManager : MonoBehaviour
 {
-    
+    [SerializeField] private ScoreManager scoreManager;
+    [SerializeField] private BallController ballController;
+    [SerializeField] private AIController aiController;
+    [SerializeField] private AndroidControllerReceiver controllerReceiver;
+    [SerializeField] private MainMenuUI mainMenu;
+    [SerializeField] private GameHUD gameHud;
+    [SerializeField] private GameOverUI gameOverUI;
+    [SerializeField] private PauseMenuUi pauseMenuUI;
+
+    private bool isPaused;
+    private bool isGameOver;
+    private bool menuShowing = true;
+
+    private void Awake()
+    {
+        if (scoreManager == null)
+            scoreManager = FindAnyObjectByType<ScoreManager>();
+        if (ballController == null)
+            ballController = FindAnyObjectByType<BallController>();
+        if (aiController == null)
+            aiController = FindAnyObjectByType<AIController>();
+        if (controllerReceiver == null)
+            controllerReceiver = FindAnyObjectByType<AndroidControllerReceiver>();
+
+        Canvas canvas = FindAnyObjectByType<Canvas>();
+        if (canvas == null)
+            canvas = CreateCanvas();
+
+        if (mainMenu == null)
+            mainMenu = FindAnyObjectByType<MainMenuUI>();
+        if (mainMenu == null)
+            mainMenu = new GameObject("Main Menu").AddComponent<MainMenuUI>();
+
+        if (gameHud == null)
+            gameHud = canvas.GetComponent<GameHUD>();
+        if (gameHud == null)
+            gameHud = canvas.gameObject.AddComponent<GameHUD>();
+        gameHud.Initialize(scoreManager);
+
+        if (gameOverUI == null)
+            gameOverUI = canvas.GetComponent<GameOverUI>();
+        if (gameOverUI == null)
+            gameOverUI = canvas.gameObject.AddComponent<GameOverUI>();
+        gameOverUI.Initialize(RestartMatch, ReturnToMenu);
+
+        if (pauseMenuUI == null)
+            pauseMenuUI = canvas.GetComponent<PauseMenuUi>();
+        if (pauseMenuUI == null)
+            pauseMenuUI = canvas.gameObject.AddComponent<PauseMenuUi>();
+        pauseMenuUI.Initialize(ResumeGame, RestartMatch, ReturnToMenu);
+
+        mainMenu.StartRequested += StartMatch;
+        gameHud.PauseRequested += PauseGame;
+        if (scoreManager != null)
+            scoreManager.MatchFinished += HandleMatchFinished;
+    }
+
+    private void Start()
+    {
+        Time.timeScale = 0f;
+        SetBallSimulation(false);
+        isPaused = false;
+        isGameOver = false;
+        menuShowing = true;
+
+        gameHud.Hide();
+        gameOverUI.Hide();
+        pauseMenuUI.Hide();
+        mainMenu.Show();
+    }
+
+    private void OnDestroy()
+    {
+        if (mainMenu != null)
+            mainMenu.StartRequested -= StartMatch;
+        if (gameHud != null)
+            gameHud.PauseRequested -= PauseGame;
+        if (scoreManager != null)
+            scoreManager.MatchFinished -= HandleMatchFinished;
+
+        Time.timeScale = 1f;
+    }
+
+    private void Update()
+    {
+        if (isPaused || menuShowing || isGameOver)
+            DiscardPendingServeRequest();
+
+        if (menuShowing || isGameOver)
+        {
+            return;
+        }
+
+        Keyboard keyboard = Keyboard.current;
+        bool pausePressed = keyboard != null &&
+                            (keyboard.escapeKey.wasPressedThisFrame ||
+                             keyboard.pKey.wasPressedThisFrame);
+
+        Gamepad gamepad = Gamepad.current;
+        pausePressed |= gamepad != null &&
+                        gamepad.startButton.wasPressedThisFrame;
+
+        if (!pausePressed)
+            return;
+
+        if (isPaused)
+            ResumeGame();
+        else
+            PauseGame();
+    }
+
+    private void StartMatch()
+    {
+        DiscardPendingServeRequest();
+
+        if (aiController != null && mainMenu != null)
+            aiController.SetDifficulty(mainMenu.SelectedDifficulty);
+        if (ballController != null && mainMenu != null)
+            ballController.SetDifficulty(mainMenu.SelectedDifficulty);
+
+        if (scoreManager != null)
+            scoreManager.ResetMatch();
+
+        gameOverUI.Hide();
+        pauseMenuUI.Hide();
+        mainMenu.Hide();
+        gameHud.Show();
+
+        isGameOver = false;
+        isPaused = false;
+        menuShowing = false;
+        Time.timeScale = 1f;
+        SetBallSimulation(true);
+        if (ballController != null)
+            ballController.ResetBall();
+    }
+
+    private void PauseGame()
+    {
+        if (menuShowing || isPaused || isGameOver)
+            return;
+
+        isPaused = true;
+        Time.timeScale = 0f;
+        SetBallSimulation(false);
+        pauseMenuUI.Show();
+    }
+
+    private void ResumeGame()
+    {
+        if (!isPaused || isGameOver || menuShowing)
+            return;
+
+        pauseMenuUI.Hide();
+        isPaused = false;
+        Time.timeScale = 1f;
+        SetBallSimulation(true);
+    }
+
+    private void RestartMatch()
+    {
+        StartMatch();
+    }
+
+    private void ReturnToMenu()
+    {
+        if (scoreManager != null)
+            scoreManager.ResetMatch();
+
+        Time.timeScale = 0f;
+        SetBallSimulation(false);
+        isPaused = false;
+        isGameOver = false;
+        menuShowing = true;
+
+        gameHud.Hide();
+        gameOverUI.Hide();
+        pauseMenuUI.Hide();
+        mainMenu.Show();
+    }
+
+    private void HandleMatchFinished(bool playerWon)
+    {
+        isGameOver = true;
+        isPaused = false;
+        menuShowing = false;
+        Time.timeScale = 0f;
+        SetBallSimulation(false);
+        pauseMenuUI.Hide();
+        gameOverUI.Show(playerWon);
+    }
+
+    private void SetBallSimulation(bool enabled)
+    {
+        if (ballController != null)
+            ballController.enabled = enabled;
+    }
+
+    private void DiscardPendingServeRequest()
+    {
+        if (controllerReceiver != null)
+            controllerReceiver.ConsumeServeRequest();
+    }
+
+    private static Canvas CreateCanvas()
+    {
+        GameObject canvasObject = new GameObject("Gameplay UI");
+        Canvas canvas = canvasObject.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvasObject.AddComponent<CanvasScaler>();
+        canvasObject.AddComponent<GraphicRaycaster>();
+        return canvas;
+    }
 }

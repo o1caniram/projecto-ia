@@ -46,10 +46,11 @@ public class ControllerSimulator : MonoBehaviour
     {
         ControllerPacket packet = new ControllerPacket
         {
-            v = 1,
+            v = ControllerPacket.CurrentVersion,
             seq = sequence++,
             x = Mathf.Sin(Time.time * 2f) * amplitudeX,
-            y = Mathf.Cos(Time.time * 2f) * amplitudeY
+            y = Mathf.Cos(Time.time * 2f) * amplitudeY,
+            z = -0.7f
         };
 
         string json = JsonUtility.ToJson(packet);

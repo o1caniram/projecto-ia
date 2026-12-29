@@ -1,2 +1,0 @@
-C:\Users\DORIOVOS\Documents\wonk1e\universidade\4th\I-semestre\AI\trabalhos-praticos\projecto-ia\projecto-ia\Library\Bee\Android\Prj\IL2CPP\Gradle\unityLibrary\src\main\cpp\CMakeLists.txt
-C:\Users\DORIOVOS\Documents\wonk1e\universidade\4th\I-semestre\AI\trabalhos-praticos\projecto-ia\projecto-ia\Library\Bee\Android\Prj\IL2CPP\Gradle\unityLibrary\src\main\cpp\GameActivity\CMakeLists.txt
