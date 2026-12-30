@@ -25,6 +25,11 @@ public class AIController : MonoBehaviour
     [Header("Difficulty")]
     [SerializeField] private AIDifficulty difficulty = AIDifficulty.Medium;
     private BallLandingIndicator landingIndicator;
+    private PaddleController playerPaddle;
+
+    public AIDifficulty Difficulty => difficulty;
+    public AdaptiveAILearner Learner { get; } = new AdaptiveAILearner();
+    public float PlayerPaddleX => playerPaddle != null ? playerPaddle.transform.position.x : 0f;
 
     [Header("Bounce Prediction")]
     [SerializeField] private float tableHeight = 0.785f;
@@ -121,6 +126,8 @@ public class AIController : MonoBehaviour
             ballRb = ball.GetComponent<Rigidbody>();
         }
 
+        playerPaddle = FindAnyObjectByType<PaddleController>();
+
         landingIndicator = GetComponent<BallLandingIndicator>();
         if (landingIndicator == null)
             landingIndicator = gameObject.AddComponent<BallLandingIndicator>();
@@ -190,8 +197,15 @@ public class AIController : MonoBehaviour
 
     private void MoveToHomePosition()
     {
+        float targetHomeX = homeX;
+        if (difficulty == AIDifficulty.Adaptive && Learner.TotalObservations >= 2)
+        {
+            float predictedX = Learner.PredictPlayerTargetX(PlayerPaddleX);
+            targetHomeX = Mathf.Clamp(predictedX, minX * 0.7f, maxX * 0.7f);
+        }
+
         Vector3 homePosition = new Vector3(
-            homeX,
+            targetHomeX,
             homeY,
             transform.position.z
         );
@@ -263,6 +277,13 @@ public class AIController : MonoBehaviour
                 errorMargin = 0.04f;
                 predictionTime = 0.35f;
                 reactionDelay = 0.10f;
+                break;
+
+            case AIDifficulty.Adaptive:
+                moveSpeed = 5.8f;
+                errorMargin = 0.02f;
+                predictionTime = 0.38f;
+                reactionDelay = 0.08f;
                 break;
         }
     }

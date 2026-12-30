@@ -69,13 +69,14 @@ public class BallLandingIndicator : MonoBehaviour
     public void SetDifficulty(AIDifficulty newDifficulty)
     {
         difficulty = newDifficulty;
-        if (difficulty == AIDifficulty.Hard)
+        if (difficulty == AIDifficulty.Hard || difficulty == AIDifficulty.Adaptive)
             SetVisible(false);
     }
 
     private bool IsPredictionAvailable()
     {
         return difficulty != AIDifficulty.Hard &&
+               difficulty != AIDifficulty.Adaptive &&
                Time.timeScale > 0f &&
                markerObject != null &&
                markerRenderer != null &&
