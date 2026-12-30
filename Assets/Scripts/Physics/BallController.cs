@@ -1,9 +1,15 @@
 
+using System;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 public class BallController : MonoBehaviour
 {
+    public event Action BallHitPaddle;
+    public event Action BallHitTable;
+    public event Action BallHitNet;
+    public event Action<string> StatusMessage;
     [Header("Ball Physics")]
     [SerializeField] private float initialSpeed = 5f;
 
@@ -17,12 +23,15 @@ public class BallController : MonoBehaviour
     [SerializeField] private float aiServeDelay = 0.8f;
 
     [Header("Difficulty Speed Multipliers")]
-    [SerializeField] private float easySpeedMultiplier = 0.75f;
-    [SerializeField] private float mediumSpeedMultiplier = 0.85f;
+    [SerializeField] private float easySpeedMultiplier = 0.88f;
+    [SerializeField] private float mediumSpeedMultiplier = 0.94f;
     [SerializeField] private float hardSpeedMultiplier = 1f;
 
     [Header("Reset Settings")]
-    [SerializeField] private float resetHeight = 0.3f;
+    [SerializeField] private float resetHeight = 0.1f;
+
+    private const float TableBounceCooldown = 0.06f;
+    private const float PaddleHitCooldown = 0.15f;
 
     private Rigidbody rb;
     private float difficultySpeedMultiplier = 1f;
@@ -35,8 +44,13 @@ public class BallController : MonoBehaviour
     private bool isServe = true;
     private bool serveBouncedOnServerSide = false;
     private bool pointAlreadyAwarded = false;
+    private float lastTableBounceTime = -1f;
+    private float lastPaddleHitTime = -1f;
+    private float lastPlayerHitPaddleX = 0f;
+    private TrailRenderer ballTrail;
     private AndroidControllerReceiver controllerReceiver;
     private PaddleController playerPaddleController;
+    private AIController aiController;
 
     public void SetDifficulty(AIDifficulty difficulty)
     {
@@ -46,6 +60,7 @@ public class BallController : MonoBehaviour
                 difficultySpeedMultiplier = easySpeedMultiplier;
                 break;
             case AIDifficulty.Hard:
+            case AIDifficulty.Adaptive:
                 difficultySpeedMultiplier = hardSpeedMultiplier;
                 break;
             default:
@@ -59,6 +74,7 @@ public class BallController : MonoBehaviour
         scoreManager = FindAnyObjectByType<ScoreManager>();
         controllerReceiver = FindAnyObjectByType<AndroidControllerReceiver>();
         playerPaddleController = FindAnyObjectByType<PaddleController>();
+        aiController = FindAnyObjectByType<AIController>();
 
         rb = GetComponent<Rigidbody>();
 
@@ -75,6 +91,8 @@ public class BallController : MonoBehaviour
         rb.useGravity = false;
         rb.linearVelocity = Vector3.zero;
         rb.angularVelocity = Vector3.zero;
+
+        SetupTrail();
 
         if (scoreManager == null)
         {
@@ -115,7 +133,19 @@ public class BallController : MonoBehaviour
             return true;
 
         Gamepad gamepad = Gamepad.current;
-        return gamepad != null && gamepad.buttonSouth.wasPressedThisFrame;
+        if (gamepad != null && gamepad.buttonSouth.wasPressedThisFrame)
+            return true;
+
+        Mouse mouse = Mouse.current;
+        if (mouse != null && mouse.leftButton.wasPressedThisFrame)
+        {
+            bool pointerOverUi = EventSystem.current != null &&
+                                 EventSystem.current.IsPointerOverGameObject();
+            if (!pointerOverUi)
+                return true;
+        }
+
+        return false;
     }
 
     public void Launch()
@@ -152,12 +182,13 @@ public class BallController : MonoBehaviour
         rb.useGravity = true;
 
         Vector3 direction = new Vector3(
-            Random.Range(-0.2f, 0.2f),
+            UnityEngine.Random.Range(-0.2f, 0.2f),
             -0.6f,
             playerServing ? 0.8f : -0.8f
         ).normalized;
 
-        rb.linearVelocity = direction * (serveSpeed * difficultySpeedMultiplier);
+        float effectiveServeMultiplier = Mathf.Max(0.92f, difficultySpeedMultiplier);
+        rb.linearVelocity = direction * (serveSpeed * effectiveServeMultiplier);
     }
 
 
@@ -180,11 +211,15 @@ public class BallController : MonoBehaviour
         transform.position = servePosition;
 
         rb.Sleep();
+        if (ballTrail != null)
+            ballTrail.Clear();
 
         isServe = true;
         hitNet = false;
         bouncedOnReceiverSide = false;
         serveBouncedOnServerSide = false;
+        lastTableBounceTime = -1f;
+        lastPaddleHitTime = -1f;
         isLaunched = false;
 
         Debug.Log("Bola reiniciada com sucesso!");
@@ -201,6 +236,10 @@ public class BallController : MonoBehaviour
 
         pointAlreadyAwarded = true;
         Debug.Log(reason);
+        StatusMessage?.Invoke(reason);
+
+        if (aiController != null && aiController.Difficulty == AIDifficulty.Adaptive)
+            aiController.Learner.ApplyOutcomeReward(playerScored ? -0.8f : 1.0f);
 
         if (playerPaddleController != null)
             playerPaddleController.ResetForNextPoint();
@@ -240,6 +279,7 @@ public class BallController : MonoBehaviour
         if (hitNet)
         {
             Debug.Log("LET! Serviço válido tocou na rede. Repetir serviço.");
+            StatusMessage?.Invoke("LET! Serviço tocou na rede — repetir.");
             ResetBall();
             return;
         }
@@ -260,11 +300,22 @@ public class BallController : MonoBehaviour
         if (collision.gameObject.CompareTag("Net"))
         {
             hitNet = true;
+            BallHitNet?.Invoke();
             Debug.Log("A bola tocou na rede!");
         }
 
         if (collision.gameObject.CompareTag("TableSurface"))
         {
+            // Ignorar choques laterais na borda da mesa (apenas o tampo superior conta como ressalto válido)
+            if (collision.contacts.Length == 0 || collision.contacts[0].normal.y < 0.5f)
+                return;
+
+            if (Time.time - lastTableBounceTime < TableBounceCooldown)
+                return;
+
+            lastTableBounceTime = Time.time;
+            BallHitTable?.Invoke();
+
             float ballZ = collision.contacts[0].point.z;
 
             if (isServe)
@@ -286,11 +337,27 @@ public class BallController : MonoBehaviour
                 }
 
                 bouncedOnReceiverSide = true;
+                if (lastHitByPlayer &&
+                    aiController != null &&
+                    aiController.Difficulty == AIDifficulty.Adaptive)
+                {
+                    aiController.Learner.ObservePlayerShot(
+                        lastPlayerHitPaddleX,
+                        collision.contacts[0].point.x
+                    );
+                }
                 Debug.Log("A bola ressaltou no campo do receptor.");
             }
             else
             {
-                AwardPoint(!lastHitByPlayer, "A bola ressaltou no campo de quem a bateu.");
+                if (Time.time - lastPaddleHitTime < 0.08f)
+                    return;
+
+                string faultMessage = hitNet
+                    ? "A bola bateu na rede e não passou."
+                    : "A bola ressaltou no campo de quem a bateu.";
+                Debug.Log($"[BallController] {faultMessage} (lastHitByPlayer={lastHitByPlayer}, ballZ={ballZ:F3}, hitNet={hitNet})");
+                AwardPoint(!lastHitByPlayer, faultMessage);
                 return;
             }
         }
@@ -313,12 +380,37 @@ public class BallController : MonoBehaviour
             return;
         }
 
+        if (!isServe && (hitPlayerPaddle || hitAIPaddle))
+        {
+            bool hitOwnPaddle =
+                (lastHitByPlayer && hitPlayerPaddle) ||
+                (!lastHitByPlayer && hitAIPaddle);
+
+            if (hitOwnPaddle)
+            {
+                // Ignorar contactos repetidos na mesma batida (raquete em movimento/rotação)
+                if (!hitNet && Time.time - lastPaddleHitTime < PaddleHitCooldown)
+                    return;
+
+                AwardPoint(
+                    !lastHitByPlayer,
+                    "Falta: tocou na bola duas vezes seguidas."
+                );
+                return;
+            }
+        }
+
         if (hitPlayerPaddle)
         {
             bouncedOnReceiverSide = false;
             lastHitByPlayer = true;
+            lastPaddleHitTime = Time.time;
+            lastPlayerHitPaddleX = collision.transform.position.x;
             hitNet = false;
             isServe = false;
+
+            if (aiController != null && aiController.Difficulty == AIDifficulty.Adaptive)
+                aiController.Learner.NotifyPlayerReturned(lastPlayerHitPaddleX);
 
             direction = CalculateReturnDirection(collision, 1f);
             validHit = true;
@@ -329,8 +421,33 @@ public class BallController : MonoBehaviour
         {
             bouncedOnReceiverSide = false;
             lastHitByPlayer = false;
+            lastPaddleHitTime = Time.time;
             hitNet = false;
             isServe = false;
+
+            float aiSpeed = initialSpeed * difficultySpeedMultiplier;
+            Vector3 plannedVelocity = Vector3.zero;
+            int chosenZone = 1;
+            bool usedPlanner = aiController != null &&
+                (aiController.Difficulty == AIDifficulty.Hard ||
+                 aiController.Difficulty == AIDifficulty.Adaptive) &&
+                ShotPlanner.TryPlanBestShot(
+                    transform.position,
+                    aiSpeed,
+                    aiController.PlayerPaddleX,
+                    aiController.Difficulty == AIDifficulty.Adaptive ? aiController.Learner : null,
+                    out plannedVelocity,
+                    out chosenZone);
+
+            if (usedPlanner)
+            {
+                BallHitPaddle?.Invoke();
+                rb.linearVelocity = plannedVelocity;
+                if (aiController.Difficulty == AIDifficulty.Adaptive)
+                    aiController.Learner.RecordAIShot(chosenZone, aiController.PlayerPaddleX);
+                Debug.Log("IA planeou e devolveu a bola!");
+                return;
+            }
 
             direction = CalculateReturnDirection(collision, -1f);
             validHit = true;
@@ -340,6 +457,7 @@ public class BallController : MonoBehaviour
 
         if (validHit)
         {
+            BallHitPaddle?.Invoke();
             float shotPower = hitPlayerPaddle &&
                 controllerReceiver != null &&
                 controllerReceiver.Latest != null
@@ -364,9 +482,12 @@ public class BallController : MonoBehaviour
         float hitHeight = transform.position.y -
                   collision.transform.position.y;
 
+        // Compensar arcos mais baixos em velocidades menores para a bola cruzar sempre a rede
+        float arcLift = Mathf.Lerp(0.55f, 0.45f, Mathf.InverseLerp(0.88f, 1f, difficultySpeedMultiplier));
+
         Vector3 direction = new Vector3(
             hitPosition * 1.5f,
-            0.45f + Mathf.Clamp(hitHeight * 0.6f, -0.15f, 0.15f),
+            arcLift + Mathf.Clamp(hitHeight * 0.5f, -0.04f, 0.15f),
             zDirection
         );
 
@@ -381,6 +502,41 @@ public class BallController : MonoBehaviour
         ResetBall();
 
         Debug.Log("Nova partida iniciada!");
+    }
+
+    private void SetupTrail()
+    {
+        ballTrail = GetComponent<TrailRenderer>();
+        if (ballTrail == null)
+            ballTrail = gameObject.AddComponent<TrailRenderer>();
+
+        ballTrail.time = 0.22f;
+        ballTrail.startWidth = 0.035f;
+        ballTrail.endWidth = 0.004f;
+        ballTrail.minVertexDistance = 0.02f;
+        ballTrail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        ballTrail.receiveShadows = false;
+
+        Shader trailShader = Shader.Find("Universal Render Pipeline/Unlit");
+        if (trailShader == null)
+            trailShader = Shader.Find("Sprites/Default");
+        if (trailShader != null)
+            ballTrail.material = new Material(trailShader);
+
+        Gradient gradient = new Gradient();
+        gradient.SetKeys(
+            new[]
+            {
+                new GradientColorKey(new Color(1f, 0.96f, 0.8f), 0f),
+                new GradientColorKey(new Color(1f, 0.72f, 0.25f), 1f)
+            },
+            new[]
+            {
+                new GradientAlphaKey(0.65f, 0f),
+                new GradientAlphaKey(0f, 1f)
+            }
+        );
+        ballTrail.colorGradient = gradient;
     }
 
 }

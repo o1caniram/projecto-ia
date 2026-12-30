@@ -355,7 +355,7 @@ MonoBehaviour:
   serveSpeed: 3
   serveDistanceFromCenter: 0.9
   aiServeDelay: 0.8
-  resetHeight: 0.3
+  resetHeight: 0.1
 --- !u!1 &195457824
 GameObject:
   m_ObjectHideFlags: 0
@@ -695,7 +695,7 @@ MonoBehaviour:
   moveSpeed: 5.5
   minX: -0.68
   maxX: 0.68
-  minY: 0.86
+  minY: 0.82
   maxY: 1.25
   errorMargin: 0.04
   difficulty: 2
@@ -2250,14 +2250,14 @@ MonoBehaviour:
   moveSpeed: 4
   minX: -0.68
   maxX: 0.68
-  minY: 0.86
+  minY: 0.82
   maxY: 1.25
   controllerReceiver: {fileID: 0}
   invertX: 0
   invertY: 1
   deadZone: 0.05
   followSmoothing: 50
-  logDiagnostics: 1
+  logDiagnostics: 0
 --- !u!65 &1808095091
 BoxCollider:
   m_ObjectHideFlags: 0

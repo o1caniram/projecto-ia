@@ -10,7 +10,7 @@ public class PaddleController : MonoBehaviour
     [Header("Limites de movimento")]
     [SerializeField] private float minX = -0.68f;
     [SerializeField] private float maxX = 0.68f;
-    [SerializeField] private float minY = 0.86f;
+    [SerializeField] private float minY = 0.82f;
     [SerializeField] private float maxY = 1.25f;
 
     [Header("Limites de profundidade")]
@@ -33,16 +33,33 @@ public class PaddleController : MonoBehaviour
     [Tooltip("Velocidade de resposta da raquete. Maior = mais rápido.")]
     [SerializeField] private float followSmoothing = 18f;
 
+    [Header("Controlo por Rato")]
+    [SerializeField] private bool enableMouseControl = true;
+    [SerializeField] private float mouseDepthStep = 0.08f;
+
+    [Header("Feedback Visual")]
+    [SerializeField] private float basePitchX = 16f;
+    [SerializeField] private float positionRollAngle = 22f;
+    [SerializeField] private float positionYawAngle = 10f;
+    [SerializeField] private float maxTiltAngle = 35f;
+    [SerializeField] private float tiltResponsiveness = 12f;
+
     [Header("Diagnóstico")]
-    [SerializeField] private bool logDiagnostics = true;
+    [SerializeField] private bool logDiagnostics = false;
 
     private Vector3 initialPosition;
-    private bool waitingForNextPoint;
+    private Quaternion initialRotation;
+    private Vector3 previousPosition;
+    private float mouseTargetZ;
+    private bool usingMouseControl;
     private float logTimer;
 
     private void Awake()
     {
         initialPosition = transform.position;
+        initialRotation = transform.rotation;
+        previousPosition = initialPosition;
+        mouseTargetZ = initialPosition.z;
 
         if (controllerReceiver == null)
         {
@@ -53,29 +70,33 @@ public class PaddleController : MonoBehaviour
 
     private void Update()
     {
-        if (waitingForNextPoint)
+        if (Time.timeScale <= 0f)
             return;
 
         if (controllerReceiver != null &&
             controllerReceiver.IsConnected)
         {
+            usingMouseControl = false;
             FollowController();
         }
         else
         {
             LocalInputMovement();
         }
+
+        UpdatePaddleTilt();
     }
 
     public void ResetForNextPoint()
     {
-        waitingForNextPoint = true;
         transform.position = initialPosition;
+        transform.rotation = initialRotation;
+        previousPosition = initialPosition;
+        mouseTargetZ = initialPosition.z;
     }
 
     public void BeginNextPoint()
     {
-        waitingForNextPoint = false;
     }
 
     private void FollowController()
@@ -140,6 +161,31 @@ public class PaddleController : MonoBehaviour
         LogSample(packet, targetX, targetY, targetZ);
     }
 
+    private void UpdatePaddleTilt()
+    {
+        if (Time.deltaTime <= 0f)
+            return;
+
+        float horizontalVelocity = (transform.position.x - previousPosition.x) / Time.deltaTime;
+        previousPosition = transform.position;
+
+        float halfWidth = Mathf.Max(0.01f, (maxX - minX) * 0.5f);
+        float centerX = (minX + maxX) * 0.5f;
+        float normalizedX = Mathf.Clamp((transform.position.x - centerX) / halfWidth, -1f, 1f);
+
+        // Direita (+X) inclina o topo para a direita e o cabo para a esquerda (Z negativo)
+        float targetRollZ = Mathf.Clamp(
+            -normalizedX * positionRollAngle - horizontalVelocity * 2.0f,
+            -maxTiltAngle,
+            maxTiltAngle
+        );
+        float targetYawY = -normalizedX * positionYawAngle;
+
+        Quaternion targetRotation = initialRotation * Quaternion.Euler(basePitchX, targetYawY, targetRollZ);
+        float blend = 1f - Mathf.Exp(-tiltResponsiveness * Time.deltaTime);
+        transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, blend);
+    }
+
     private float ApplyDeadZone(float value)
     {
         value = Mathf.Clamp(value, -1f, 1f);
@@ -157,17 +203,62 @@ public class PaddleController : MonoBehaviour
         Vector2 movement = ReadMovementInput();
         float depthMovement = ReadDepthInput();
 
-        Vector3 newPosition = transform.position;
+        if (movement != Vector2.zero || Mathf.Abs(depthMovement) > 0.001f)
+        {
+            usingMouseControl = false;
 
-        newPosition.x += movement.x * moveSpeed * Time.deltaTime;
-        newPosition.y += movement.y * moveSpeed * Time.deltaTime;
-        newPosition.z += depthMovement * depthMoveSpeed * Time.deltaTime;
+            Vector3 newPosition = transform.position;
+            newPosition.x += movement.x * moveSpeed * Time.deltaTime;
+            newPosition.y += movement.y * moveSpeed * Time.deltaTime;
+            newPosition.z += depthMovement * depthMoveSpeed * Time.deltaTime;
 
-        newPosition.x = Mathf.Clamp(newPosition.x, minX, maxX);
-        newPosition.y = Mathf.Clamp(newPosition.y, minY, maxY);
-        newPosition.z = Mathf.Clamp(newPosition.z, minZ, maxZ);
+            newPosition.x = Mathf.Clamp(newPosition.x, minX, maxX);
+            newPosition.y = Mathf.Clamp(newPosition.y, minY, maxY);
+            newPosition.z = Mathf.Clamp(newPosition.z, minZ, maxZ);
 
-        transform.position = newPosition;
+            transform.position = newPosition;
+            mouseTargetZ = newPosition.z;
+            return;
+        }
+
+        if (!enableMouseControl)
+            return;
+
+        Mouse mouse = Mouse.current;
+        if (mouse == null || Screen.width <= 0 || Screen.height <= 0)
+            return;
+
+        Vector2 delta = mouse.delta.ReadValue();
+        float scrollY = mouse.scroll.ReadValue().y;
+
+        if (delta.sqrMagnitude > 0.01f || Mathf.Abs(scrollY) > 0.01f)
+            usingMouseControl = true;
+
+        if (!usingMouseControl)
+            return;
+
+        if (Mathf.Abs(scrollY) > 0.01f)
+        {
+            mouseTargetZ = Mathf.Clamp(
+                mouseTargetZ + Mathf.Sign(scrollY) * mouseDepthStep,
+                minZ,
+                maxZ
+            );
+        }
+
+        Vector2 mousePos = mouse.position.ReadValue();
+        float normX = Mathf.Clamp01(mousePos.x / Screen.width);
+        float normY = Mathf.Clamp01(mousePos.y / Screen.height);
+
+        float targetX = Mathf.Lerp(minX, maxX, normX);
+        float targetY = Mathf.Lerp(minY, maxY, normY);
+
+        float smoothing = 1f - Mathf.Exp(-followSmoothing * Time.deltaTime);
+        Vector3 smoothed = transform.position;
+        smoothed.x = Mathf.Lerp(smoothed.x, targetX, smoothing);
+        smoothed.y = Mathf.Lerp(smoothed.y, targetY, smoothing);
+        smoothed.z = Mathf.Lerp(smoothed.z, mouseTargetZ, smoothing);
+        transform.position = smoothed;
     }
 
     private float ReadDepthInput()

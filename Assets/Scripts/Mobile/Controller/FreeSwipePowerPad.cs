@@ -8,6 +8,8 @@ public class FreeSwipePowerPad : MonoBehaviour,
     IPointerUpHandler
 {
     private const float MinimumPowerGestureDistance = 0.02f;
+    private const float PowerHoldDuration = 0.45f;
+    private const float PowerDecayRate = 2.5f;
 
     private RectTransform touchArea;
     private RectTransform swipeIndicator;
@@ -16,6 +18,7 @@ public class FreeSwipePowerPad : MonoBehaviour,
     private float maximumSwipeSpeed;
     private float verticalTravel;
     private float movementDuration;
+    private float powerHoldUntil;
     private Vector2 lastLocalPosition;
     private bool isTracking;
 
@@ -86,8 +89,18 @@ public class FreeSwipePowerPad : MonoBehaviour,
                 maximumSwipeSpeed,
                 AverageSwipeSpeed
             );
+            powerHoldUntil = Time.unscaledTime + PowerHoldDuration;
         }
 
+        UpdateReadout();
+    }
+
+    private void Update()
+    {
+        if (isTracking || Power <= 0f || Time.unscaledTime < powerHoldUntil)
+            return;
+
+        Power = Mathf.MoveTowards(Power, 0f, PowerDecayRate * Time.unscaledDeltaTime);
         UpdateReadout();
     }
 
