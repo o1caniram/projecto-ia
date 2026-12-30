@@ -32,6 +32,8 @@ public class BallController : MonoBehaviour
 
     private const float TableBounceCooldown = 0.06f;
     private const float PaddleHitCooldown = 0.15f;
+    private const float TableHalfWidth = 0.7625f;
+    private const float TableHalfLength = 1.37f;
 
     private Rigidbody rb;
     private float difficultySpeedMultiplier = 1f;
@@ -60,8 +62,10 @@ public class BallController : MonoBehaviour
                 difficultySpeedMultiplier = easySpeedMultiplier;
                 break;
             case AIDifficulty.Hard:
-            case AIDifficulty.Adaptive:
                 difficultySpeedMultiplier = hardSpeedMultiplier;
+                break;
+            case AIDifficulty.Adaptive:
+                difficultySpeedMultiplier = easySpeedMultiplier;
                 break;
             default:
                 difficultySpeedMultiplier = mediumSpeedMultiplier;
@@ -239,7 +243,15 @@ public class BallController : MonoBehaviour
         StatusMessage?.Invoke(reason);
 
         if (aiController != null && aiController.Difficulty == AIDifficulty.Adaptive)
+        {
             aiController.Learner.ApplyOutcomeReward(playerScored ? -0.8f : 1.0f);
+            aiController.AdvanceAdaptiveChallenge();
+            difficultySpeedMultiplier = Mathf.Lerp(
+                easySpeedMultiplier,
+                hardSpeedMultiplier,
+                aiController.AdaptiveChallengeProgress
+            );
+        }
 
         if (playerPaddleController != null)
             playerPaddleController.ResetForNextPoint();
@@ -398,6 +410,22 @@ public class BallController : MonoBehaviour
                 );
                 return;
             }
+
+            Vector3 contactPosition = collision.contacts.Length > 0
+                ? collision.contacts[0].point
+                : transform.position;
+            bool contactOverTable =
+                Mathf.Abs(contactPosition.x) <= TableHalfWidth &&
+                Mathf.Abs(contactPosition.z) <= TableHalfLength;
+
+            if (!bouncedOnReceiverSide && contactOverTable)
+            {
+                AwardPoint(
+                    lastHitByPlayer,
+                    "Falta de obstrução: o recetor tocou na bola antes do ressalto no seu campo."
+                );
+                return;
+            }
         }
 
         if (hitPlayerPaddle)
@@ -430,7 +458,8 @@ public class BallController : MonoBehaviour
             int chosenZone = 1;
             bool usedPlanner = aiController != null &&
                 (aiController.Difficulty == AIDifficulty.Hard ||
-                 aiController.Difficulty == AIDifficulty.Adaptive) &&
+                 (aiController.Difficulty == AIDifficulty.Adaptive &&
+                  aiController.AdaptiveChallengeProgress > 0f)) &&
                 ShotPlanner.TryPlanBestShot(
                     transform.position,
                     aiSpeed,

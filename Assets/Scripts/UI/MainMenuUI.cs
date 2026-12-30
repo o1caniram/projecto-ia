@@ -20,6 +20,7 @@ public class MainMenuUI : MonoBehaviour
     private bool isVisible = true;
 
     public event System.Action StartRequested;
+    public event System.Action QuitRequested;
 
     public AIDifficulty SelectedDifficulty => selectedDifficulty;
 
@@ -83,7 +84,7 @@ public class MainMenuUI : MonoBehaviour
         panelRect.anchorMin = new Vector2(0.5f, 0.5f);
         panelRect.anchorMax = new Vector2(0.5f, 0.5f);
         panelRect.pivot = new Vector2(0.5f, 0.5f);
-        panelRect.sizeDelta = new Vector2(760f, 600f);
+        panelRect.sizeDelta = new Vector2(760f, 700f);
 
         CreateText(panel.transform, "Title", "TÉNIS DE MESA", 52, FontStyles.Bold, 210f, 74f);
         TextMeshProUGUI subtitle = CreateText(
@@ -124,13 +125,22 @@ public class MainMenuUI : MonoBehaviour
         startLabel.fontSize = 26;
         startLabel.fontStyle = FontStyles.Bold;
 
+        CreateButton(
+            panel.transform,
+            "Quit Button",
+            "SAIR DO JOGO",
+            new Vector2(0f, -235f),
+            new Vector2(350f, 56f),
+            ButtonColor,
+            () => QuitRequested?.Invoke());
+
         TextMeshProUGUI controlsInfo = CreateText(
             panel.transform,
             "Controls Info",
             "Controlos: Rato, Teclado (WASD / Setas) ou App Android",
             18,
             FontStyles.Normal,
-            -232f,
+            -305f,
             36f);
         controlsInfo.color = MutedTextColor;
 

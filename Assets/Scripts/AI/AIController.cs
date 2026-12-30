@@ -3,6 +3,8 @@ using UnityEngine;
 
 public class AIController : MonoBehaviour
 {
+    private const float AdaptiveProgressPerRally = 0.1f;
+
     [Header("AI Settings")]
     [SerializeField] private Transform ball;
     [SerializeField] private float moveSpeed = 5.5f;
@@ -29,6 +31,7 @@ public class AIController : MonoBehaviour
 
     public AIDifficulty Difficulty => difficulty;
     public AdaptiveAILearner Learner { get; } = new AdaptiveAILearner();
+    public float AdaptiveChallengeProgress => adaptiveChallengeProgress;
     public float PlayerPaddleX => playerPaddle != null ? playerPaddle.transform.position.x : 0f;
 
     [Header("Bounce Prediction")]
@@ -47,6 +50,7 @@ public class AIController : MonoBehaviour
 
     private float reactionTimer = 0f;
     private float reactionDelay;
+    private float adaptiveChallengeProgress;
 
     private void Update()
     {
@@ -140,10 +144,25 @@ public class AIController : MonoBehaviour
         difficulty = System.Enum.IsDefined(typeof(AIDifficulty), newDifficulty)
             ? newDifficulty
             : AIDifficulty.Medium;
+        adaptiveChallengeProgress = 0f;
+        if (difficulty == AIDifficulty.Adaptive)
+            Learner.Reset();
+
         ConfigureDifficulty();
 
         if (landingIndicator != null)
             landingIndicator.SetDifficulty(difficulty);
+    }
+
+    public void AdvanceAdaptiveChallenge()
+    {
+        if (difficulty != AIDifficulty.Adaptive)
+            return;
+
+        adaptiveChallengeProgress = Mathf.Clamp01(
+            adaptiveChallengeProgress + AdaptiveProgressPerRally
+        );
+        ConfigureDifficulty();
     }
 
 
@@ -280,10 +299,10 @@ public class AIController : MonoBehaviour
                 break;
 
             case AIDifficulty.Adaptive:
-                moveSpeed = 5.8f;
-                errorMargin = 0.02f;
-                predictionTime = 0.38f;
-                reactionDelay = 0.08f;
+                moveSpeed = Mathf.Lerp(3f, 5.8f, adaptiveChallengeProgress);
+                errorMargin = Mathf.Lerp(0.20f, 0.02f, adaptiveChallengeProgress);
+                predictionTime = Mathf.Lerp(0.15f, 0.38f, adaptiveChallengeProgress);
+                reactionDelay = Mathf.Lerp(0.45f, 0.08f, adaptiveChallengeProgress);
                 break;
         }
     }

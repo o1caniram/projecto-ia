@@ -10,11 +10,13 @@ public class GameOverUI : MonoBehaviour
     private TextMeshProUGUI resultText;
     private Action restartAction;
     private Action menuAction;
+    private Action quitAction;
 
-    public void Initialize(Action restart, Action menu)
+    public void Initialize(Action restart, Action menu, Action quit)
     {
         restartAction = restart;
         menuAction = menu;
+        quitAction = quit;
 
         Canvas canvas = GetComponent<Canvas>();
         if (canvas == null)
@@ -30,7 +32,7 @@ public class GameOverUI : MonoBehaviour
         panelRect.anchorMin = new Vector2(0.5f, 0.5f);
         panelRect.anchorMax = new Vector2(0.5f, 0.5f);
         panelRect.pivot = new Vector2(0.5f, 0.5f);
-        panelRect.sizeDelta = new Vector2(500f, 360f);
+        panelRect.sizeDelta = new Vector2(500f, 430f);
         panel.GetComponent<Image>().color = new Color(0.07f, 0.10f, 0.16f, 0.96f);
 
         resultText = CreateText(panel.transform, "MatchResult", "Fim de Jogo", 40);
@@ -40,8 +42,9 @@ public class GameOverUI : MonoBehaviour
         resultRect.offsetMin = Vector2.zero;
         resultRect.offsetMax = Vector2.zero;
 
-        CreateButton(panel.transform, "Jogar novamente", new Vector2(0.5f, 0.45f), restartAction);
-        CreateButton(panel.transform, "Menu principal", new Vector2(0.5f, 0.22f), menuAction);
+        CreateButton(panel.transform, "Jogar novamente", new Vector2(0.5f, 0.48f), restartAction);
+        CreateButton(panel.transform, "Menu principal", new Vector2(0.5f, 0.29f), menuAction);
+        CreateButton(panel.transform, "Sair do jogo", new Vector2(0.5f, 0.10f), quitAction);
         overlay.SetActive(false);
     }
 

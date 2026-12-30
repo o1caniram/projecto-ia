@@ -60,15 +60,16 @@ public class GameManager : MonoBehaviour
             gameOverUI = canvas.GetComponent<GameOverUI>();
         if (gameOverUI == null)
             gameOverUI = canvas.gameObject.AddComponent<GameOverUI>();
-        gameOverUI.Initialize(RestartMatch, ReturnToMenu);
+        gameOverUI.Initialize(RestartMatch, ReturnToMenu, QuitGame);
 
         if (pauseMenuUI == null)
             pauseMenuUI = canvas.GetComponent<PauseMenuUi>();
         if (pauseMenuUI == null)
             pauseMenuUI = canvas.gameObject.AddComponent<PauseMenuUi>();
-        pauseMenuUI.Initialize(ResumeGame, RestartMatch, ReturnToMenu);
+        pauseMenuUI.Initialize(ResumeGame, RestartMatch, ReturnToMenu, QuitGame);
 
         mainMenu.StartRequested += StartMatch;
+        mainMenu.QuitRequested += QuitGame;
         gameHud.PauseRequested += PauseGame;
         if (scoreManager != null)
             scoreManager.MatchFinished += HandleMatchFinished;
@@ -91,7 +92,10 @@ public class GameManager : MonoBehaviour
     private void OnDestroy()
     {
         if (mainMenu != null)
+        {
             mainMenu.StartRequested -= StartMatch;
+            mainMenu.QuitRequested -= QuitGame;
+        }
         if (gameHud != null)
             gameHud.PauseRequested -= PauseGame;
         if (scoreManager != null)
@@ -179,6 +183,15 @@ public class GameManager : MonoBehaviour
     private void RestartMatch()
     {
         StartMatch();
+    }
+
+    private void QuitGame()
+    {
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
     }
 
     private void ReturnToMenu()

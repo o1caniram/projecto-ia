@@ -8,7 +8,7 @@ public class PauseMenuUi : MonoBehaviour
 {
     private GameObject overlay;
 
-    public void Initialize(Action resume, Action restart, Action menu)
+    public void Initialize(Action resume, Action restart, Action menu, Action quit)
     {
         Canvas canvas = GetComponent<Canvas>();
         if (canvas == null)
@@ -33,14 +33,15 @@ public class PauseMenuUi : MonoBehaviour
         panelRect.anchorMin = new Vector2(0.5f, 0.5f);
         panelRect.anchorMax = new Vector2(0.5f, 0.5f);
         panelRect.pivot = new Vector2(0.5f, 0.5f);
-        panelRect.sizeDelta = new Vector2(480f, 430f);
+        panelRect.sizeDelta = new Vector2(480f, 520f);
         panel.GetComponent<Image>().color = new Color(0.07f, 0.10f, 0.16f, 0.96f);
 
         CreateText(panel.transform, "Paused", "PAUSA", new Vector2(0.1f, 0.74f),
             new Vector2(0.9f, 0.94f), 42);
-        CreateButton(panel.transform, "Continuar", new Vector2(0.5f, 0.57f), resume);
-        CreateButton(panel.transform, "Recomeçar", new Vector2(0.5f, 0.38f), restart);
-        CreateButton(panel.transform, "Menu principal", new Vector2(0.5f, 0.19f), menu);
+        CreateButton(panel.transform, "Continuar", new Vector2(0.5f, 0.65f), resume);
+        CreateButton(panel.transform, "Recomeçar", new Vector2(0.5f, 0.46f), restart);
+        CreateButton(panel.transform, "Menu principal", new Vector2(0.5f, 0.27f), menu);
+        CreateButton(panel.transform, "Sair do jogo", new Vector2(0.5f, 0.08f), quit);
         overlay.SetActive(false);
     }
 
