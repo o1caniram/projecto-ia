@@ -1,6 +1,7 @@
 using System;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 public class GameHUD : MonoBehaviour
@@ -9,9 +10,36 @@ public class GameHUD : MonoBehaviour
 
     private GameObject hudRoot;
     private GameObject scorePanel;
+    private ScoreManager scoreManager;
+    private BallController ballController;
+    private AndroidControllerReceiver controllerReceiver;
+    private AIController aiController;
 
-    public void Initialize(ScoreManager scoreManager)
+    private TextMeshProUGUI serveText;
+    private TextMeshProUGUI inputModeText;
+    private TextMeshProUGUI statusBannerText;
+    private GameObject statusBannerRoot;
+    private GameObject aiTelemetryRoot;
+    private TextMeshProUGUI aiTelemetryText;
+    private bool telemetryForcedToggle;
+    private float statusHideTime;
+
+    public void Initialize(
+        ScoreManager score,
+        BallController ball = null,
+        AndroidControllerReceiver receiver = null,
+        AIController ai = null)
     {
+        scoreManager = score;
+        if (ballController != null)
+            ballController.StatusMessage -= ShowStatusBanner;
+        ballController = ball;
+        controllerReceiver = receiver;
+        aiController = ai;
+
+        if (ballController != null)
+            ballController.StatusMessage += ShowStatusBanner;
+
         Canvas canvas = GetComponent<Canvas>();
         if (canvas == null)
             canvas = GetComponentInParent<Canvas>();
@@ -19,24 +47,75 @@ public class GameHUD : MonoBehaviour
             return;
 
         scorePanel = GameObject.Find("ScorePanel");
-        hudRoot = new GameObject("Gameplay HUD");
+        hudRoot = new GameObject("Gameplay HUD", typeof(RectTransform));
         hudRoot.transform.SetParent(canvas.transform, false);
+        Stretch(hudRoot.GetComponent<RectTransform>());
 
         CreateButton(hudRoot.transform, "Pausa", new Vector2(1f, 1f),
-            new Vector2(-85f, -55f), RequestPause);
+            new Vector2(-95f, -48f), RequestPause);
+
+        CreateTopLeftBadges();
+        CreateStatusBanner();
+        CreateAITelemetryPanel();
+
+        GameObject hintBar = new GameObject("ControlsHintBar", typeof(RectTransform), typeof(Image));
+        hintBar.transform.SetParent(hudRoot.transform, false);
+        RectTransform hintBarRect = hintBar.GetComponent<RectTransform>();
+        hintBarRect.anchorMin = new Vector2(0.5f, 0f);
+        hintBarRect.anchorMax = new Vector2(0.5f, 0f);
+        hintBarRect.pivot = new Vector2(0.5f, 0f);
+        hintBarRect.anchoredPosition = new Vector2(0f, 18f);
+        hintBarRect.sizeDelta = new Vector2(920f, 40f);
+        Image hintBg = hintBar.GetComponent<Image>();
+        hintBg.color = new Color(0.04f, 0.06f, 0.1f, 0.65f);
+        hintBg.raycastTarget = false;
 
         TextMeshProUGUI controls = CreateText(
-            hudRoot.transform,
+            hintBar.transform,
             "ControlsHint",
-            "Mover: WASD / setas / analógico    Servir: Espaço / A",
-            20,
+            "Mover: Rato / WASD / Setas   •   Profundidade: Scroll / Q E   •   Servir: Clique Esq. / Espaço",
+            18,
             TextAlignmentOptions.Center);
-        RectTransform hintRect = controls.rectTransform;
-        hintRect.anchorMin = new Vector2(0.5f, 0f);
-        hintRect.anchorMax = new Vector2(0.5f, 0f);
-        hintRect.pivot = new Vector2(0.5f, 0f);
-        hintRect.anchoredPosition = new Vector2(0f, 24f);
-        hintRect.sizeDelta = new Vector2(760f, 48f);
+        Stretch(controls.rectTransform);
+    }
+
+    private void OnDestroy()
+    {
+        if (ballController != null)
+            ballController.StatusMessage -= ShowStatusBanner;
+    }
+
+    private void Update()
+    {
+        if (hudRoot == null || !hudRoot.activeSelf)
+            return;
+
+        if (serveText != null && scoreManager != null)
+        {
+            serveText.text = scoreManager.IsPlayerServing
+                ? "Serviço: Tu"
+                : "Serviço: IA";
+        }
+
+        if (inputModeText != null)
+        {
+            bool androidConnected = controllerReceiver != null && controllerReceiver.IsConnected;
+            inputModeText.text = androidConnected
+                ? "Android: Ligado"
+                : "Controlo: Rato / Teclado";
+            inputModeText.color = androidConnected
+                ? new Color(0.45f, 0.92f, 0.55f, 1f)
+                : new Color(0.75f, 0.83f, 0.94f, 1f);
+        }
+
+        if (statusBannerRoot != null &&
+            statusBannerRoot.activeSelf &&
+            Time.unscaledTime >= statusHideTime)
+        {
+            statusBannerRoot.SetActive(false);
+        }
+
+        UpdateAITelemetry();
     }
 
     public void Show()
@@ -53,6 +132,122 @@ public class GameHUD : MonoBehaviour
             scorePanel.SetActive(false);
         if (hudRoot != null)
             hudRoot.SetActive(false);
+        if (statusBannerRoot != null)
+            statusBannerRoot.SetActive(false);
+    }
+
+    private void ShowStatusBanner(string message)
+    {
+        if (statusBannerRoot == null || statusBannerText == null || string.IsNullOrEmpty(message))
+            return;
+
+        statusBannerText.text = message;
+        statusBannerRoot.SetActive(true);
+        statusHideTime = Time.unscaledTime + 2.2f;
+    }
+
+    private void CreateTopLeftBadges()
+    {
+        GameObject badgePanel = new GameObject("StatusBadges", typeof(RectTransform), typeof(Image));
+        badgePanel.transform.SetParent(hudRoot.transform, false);
+        RectTransform rect = badgePanel.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0f, 1f);
+        rect.anchorMax = new Vector2(0f, 1f);
+        rect.pivot = new Vector2(0f, 1f);
+        rect.anchoredPosition = new Vector2(24f, -24f);
+        rect.sizeDelta = new Vector2(260f, 68f);
+
+        Image bg = badgePanel.GetComponent<Image>();
+        bg.color = new Color(0.05f, 0.08f, 0.14f, 0.72f);
+        bg.raycastTarget = false;
+
+        serveText = CreateText(badgePanel.transform, "ServeBadge", "Serviço: Tu", 20, TextAlignmentOptions.Left);
+        serveText.fontStyle = FontStyles.Bold;
+        RectTransform serveRect = serveText.rectTransform;
+        serveRect.anchorMin = new Vector2(0f, 0.5f);
+        serveRect.anchorMax = new Vector2(1f, 1f);
+        serveRect.offsetMin = new Vector2(14f, 0f);
+        serveRect.offsetMax = new Vector2(-10f, -6f);
+
+        inputModeText = CreateText(badgePanel.transform, "InputModeBadge", "Controlo: Rato / Teclado", 16, TextAlignmentOptions.Left);
+        RectTransform inputRect = inputModeText.rectTransform;
+        inputRect.anchorMin = new Vector2(0f, 0f);
+        inputRect.anchorMax = new Vector2(1f, 0.5f);
+        inputRect.offsetMin = new Vector2(14f, 6f);
+        inputRect.offsetMax = new Vector2(-10f, 0f);
+    }
+
+    private void CreateStatusBanner()
+    {
+        statusBannerRoot = new GameObject("StatusBanner", typeof(RectTransform), typeof(Image));
+        statusBannerRoot.transform.SetParent(hudRoot.transform, false);
+        RectTransform rect = statusBannerRoot.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0.5f, 1f);
+        rect.anchorMax = new Vector2(0.5f, 1f);
+        rect.pivot = new Vector2(0.5f, 1f);
+        rect.anchoredPosition = new Vector2(0f, -190f);
+        rect.sizeDelta = new Vector2(640f, 44f);
+
+        Image bg = statusBannerRoot.GetComponent<Image>();
+        bg.color = new Color(0.08f, 0.14f, 0.24f, 0.85f);
+        bg.raycastTarget = false;
+
+        statusBannerText = CreateText(statusBannerRoot.transform, "StatusBannerText", "", 20, TextAlignmentOptions.Center);
+        statusBannerText.fontStyle = FontStyles.Bold;
+        Stretch(statusBannerText.rectTransform);
+        statusBannerRoot.SetActive(false);
+    }
+
+    private void CreateAITelemetryPanel()
+    {
+        aiTelemetryRoot = new GameObject("AITelemetryPanel", typeof(RectTransform), typeof(Image));
+        aiTelemetryRoot.transform.SetParent(hudRoot.transform, false);
+        RectTransform rect = aiTelemetryRoot.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(1f, 1f);
+        rect.anchorMax = new Vector2(1f, 1f);
+        rect.pivot = new Vector2(1f, 1f);
+        rect.anchoredPosition = new Vector2(-24f, -88f);
+        rect.sizeDelta = new Vector2(340f, 144f);
+
+        Image bg = aiTelemetryRoot.GetComponent<Image>();
+        bg.color = new Color(0.05f, 0.08f, 0.14f, 0.78f);
+        bg.raycastTarget = false;
+
+        aiTelemetryText = CreateText(aiTelemetryRoot.transform, "AITelemetryText", "", 15, TextAlignmentOptions.TopLeft);
+        RectTransform textRect = aiTelemetryText.rectTransform;
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        textRect.offsetMin = new Vector2(12f, 10f);
+        textRect.offsetMax = new Vector2(-12f, -10f);
+        aiTelemetryRoot.SetActive(false);
+    }
+
+    private void UpdateAITelemetry()
+    {
+        if (aiTelemetryRoot == null || aiTelemetryText == null || aiController == null)
+            return;
+
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard != null && keyboard.f1Key.wasPressedThisFrame)
+            telemetryForcedToggle = !telemetryForcedToggle;
+
+        bool isAdaptive = aiController.Difficulty == AIDifficulty.Adaptive;
+        bool shouldShow = isAdaptive ^ telemetryForcedToggle;
+        aiTelemetryRoot.SetActive(shouldShow);
+        if (!shouldShow)
+            return;
+
+        AdaptiveAILearner learner = aiController.Learner;
+        string lastZone = learner.LastChosenAttackZone >= 0
+            ? AdaptiveAILearner.ZoneName(learner.LastChosenAttackZone)
+            : "-";
+
+        aiTelemetryText.text =
+            $"<b>IA: {aiController.Difficulty}</b>  (F1 ocultar)\n" +
+            $"Amostras: {learner.TotalObservations}  |  Exploração ε: {learner.GetCurrentEpsilon():P0}\n" +
+            $"Padrão Jogador: E:{learner.GetZoneTendency(0):P0}  C:{learner.GetZoneTendency(1):P0}  D:{learner.GetZoneTendency(2):P0}\n" +
+            $"Q(Ataque): E:{learner.GetZoneQValue(0):+0.00;-0.00;0.00}  C:{learner.GetZoneQValue(1):+0.00;-0.00;0.00}  D:{learner.GetZoneQValue(2):+0.00;-0.00;0.00}\n" +
+            $"Alvo planeado: {lastZone}";
     }
 
     private void RequestPause()

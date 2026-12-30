@@ -6,10 +6,12 @@ using UnityEngine.UI;
 
 public class MainMenuUI : MonoBehaviour
 {
-    private static readonly Color BackgroundColor = new Color(0.035f, 0.055f, 0.09f, 1f);
-    private static readonly Color PanelColor = new Color(0.075f, 0.105f, 0.16f, 1f);
-    private static readonly Color ButtonColor = new Color(0.12f, 0.17f, 0.25f, 1f);
+    private static readonly Color BackgroundColor = new Color(0.025f, 0.04f, 0.075f, 0.72f);
+    private static readonly Color PanelColor = new Color(0.07f, 0.10f, 0.16f, 0.96f);
+    private static readonly Color ButtonColor = new Color(0.13f, 0.19f, 0.28f, 1f);
     private static readonly Color SelectedColor = new Color(0.12f, 0.48f, 0.78f, 1f);
+    private static readonly Color AdaptiveSelectedColor = new Color(0.82f, 0.42f, 0.12f, 1f);
+    private static readonly Color MutedTextColor = new Color(0.75f, 0.82f, 0.92f, 1f);
 
     private Canvas menuCanvas;
     private Button[] difficultyButtons;
@@ -81,26 +83,56 @@ public class MainMenuUI : MonoBehaviour
         panelRect.anchorMin = new Vector2(0.5f, 0.5f);
         panelRect.anchorMax = new Vector2(0.5f, 0.5f);
         panelRect.pivot = new Vector2(0.5f, 0.5f);
-        panelRect.sizeDelta = new Vector2(620f, 520f);
+        panelRect.sizeDelta = new Vector2(760f, 600f);
 
-        CreateText(panel.transform, "Title", "TÉNIS DE MESA", 42, FontStyles.Bold, 125f, 70f);
-        CreateText(panel.transform, "Subtitle", "Escolhe a dificuldade da IA", 22, FontStyles.Normal, 55f, 48f);
-        CreateText(panel.transform, "Difficulty Label", "DIFICULDADE", 18, FontStyles.Bold, -30f, 36f);
+        CreateText(panel.transform, "Title", "TÉNIS DE MESA", 52, FontStyles.Bold, 210f, 74f);
+        TextMeshProUGUI subtitle = CreateText(
+            panel.transform,
+            "Subtitle",
+            "Escolhe a dificuldade da IA",
+            24,
+            FontStyles.Normal,
+            148f,
+            42f);
+        subtitle.color = MutedTextColor;
 
-        difficultyButtons = new Button[3];
-        CreateDifficultyButton(panel.transform, 0, AIDifficulty.Easy, "FÁCIL", -125f);
-        CreateDifficultyButton(panel.transform, 1, AIDifficulty.Medium, "MÉDIA", 0f);
-        CreateDifficultyButton(panel.transform, 2, AIDifficulty.Hard, "DIFÍCIL", 125f);
+        TextMeshProUGUI diffLabel = CreateText(
+            panel.transform,
+            "Difficulty Label",
+            "DIFICULDADE",
+            18,
+            FontStyles.Bold,
+            78f,
+            34f);
+        diffLabel.color = MutedTextColor;
+
+        difficultyButtons = new Button[4];
+        CreateDifficultyButton(panel.transform, 0, AIDifficulty.Easy, "FÁCIL", -215f, 18f, 190f);
+        CreateDifficultyButton(panel.transform, 1, AIDifficulty.Medium, "MÉDIA", 0f, 18f, 190f);
+        CreateDifficultyButton(panel.transform, 2, AIDifficulty.Hard, "DIFÍCIL", 215f, 18f, 190f);
+        CreateDifficultyButton(panel.transform, 3, AIDifficulty.Adaptive, "DESAFIO FINAL (IA ADAPTATIVA)", 0f, -54f, 620f);
 
         startButton = CreateButton(
             panel.transform,
             "Start Button",
             "JOGAR",
-            new Vector2(0f, -190f),
-            new Vector2(390f, 72f),
+            new Vector2(0f, -152f),
+            new Vector2(440f, 74f),
             SelectedColor,
             () => StartRequested?.Invoke());
-        startButton.GetComponentInChildren<TextMeshProUGUI>().fontStyle = FontStyles.Bold;
+        TextMeshProUGUI startLabel = startButton.GetComponentInChildren<TextMeshProUGUI>();
+        startLabel.fontSize = 26;
+        startLabel.fontStyle = FontStyles.Bold;
+
+        TextMeshProUGUI controlsInfo = CreateText(
+            panel.transform,
+            "Controls Info",
+            "Controlos: Rato, Teclado (WASD / Setas) ou App Android",
+            18,
+            FontStyles.Normal,
+            -232f,
+            36f);
+        controlsInfo.color = MutedTextColor;
 
         UpdateDifficultyButtons();
     }
@@ -110,16 +142,19 @@ public class MainMenuUI : MonoBehaviour
         int index,
         AIDifficulty difficulty,
         string label,
-        float x)
+        float x,
+        float y,
+        float width)
     {
         Button button = CreateButton(
             parent,
             difficulty + " Button",
             label,
-            new Vector2(x, -95f),
-            new Vector2(155f, 58f),
+            new Vector2(x, y),
+            new Vector2(width, 56f),
             ButtonColor,
             () => SetSelectedDifficulty(difficulty));
+        button.GetComponentInChildren<TextMeshProUGUI>().fontSize = 20;
         difficultyButtons[index] = button;
     }
 
@@ -137,7 +172,8 @@ public class MainMenuUI : MonoBehaviour
         for (int i = 0; i < difficultyButtons.Length; i++)
         {
             bool isSelected = i == (int)selectedDifficulty;
-            difficultyButtons[i].GetComponent<Image>().color = isSelected ? SelectedColor : ButtonColor;
+            Color activeColor = i == (int)AIDifficulty.Adaptive ? AdaptiveSelectedColor : SelectedColor;
+            difficultyButtons[i].GetComponent<Image>().color = isSelected ? activeColor : ButtonColor;
         }
     }
 

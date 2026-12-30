@@ -12,6 +12,8 @@ public class GameManager : MonoBehaviour
     [SerializeField] private GameHUD gameHud;
     [SerializeField] private GameOverUI gameOverUI;
     [SerializeField] private PauseMenuUi pauseMenuUI;
+    [SerializeField] private GameAudio gameAudio;
+    [SerializeField] private ArenaEnvironment arenaEnvironment;
 
     private bool isPaused;
     private bool isGameOver;
@@ -41,7 +43,18 @@ public class GameManager : MonoBehaviour
             gameHud = canvas.GetComponent<GameHUD>();
         if (gameHud == null)
             gameHud = canvas.gameObject.AddComponent<GameHUD>();
-        gameHud.Initialize(scoreManager);
+        gameHud.Initialize(scoreManager, ballController, controllerReceiver, aiController);
+
+        if (gameAudio == null)
+            gameAudio = FindAnyObjectByType<GameAudio>();
+        if (gameAudio == null)
+            gameAudio = gameObject.AddComponent<GameAudio>();
+        gameAudio.Initialize(ballController, scoreManager);
+
+        if (arenaEnvironment == null)
+            arenaEnvironment = FindAnyObjectByType<ArenaEnvironment>();
+        if (arenaEnvironment == null)
+            arenaEnvironment = gameObject.AddComponent<ArenaEnvironment>();
 
         if (gameOverUI == null)
             gameOverUI = canvas.GetComponent<GameOverUI>();

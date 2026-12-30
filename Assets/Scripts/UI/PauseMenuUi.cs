@@ -25,12 +25,22 @@ public class PauseMenuUi : MonoBehaviour
         rootRect.offsetMax = Vector2.zero;
 
         Image background = overlay.AddComponent<Image>();
-        background.color = new Color(0.02f, 0.035f, 0.07f, 0.84f);
-        CreateText(overlay.transform, "Paused", "Pausa", new Vector2(0.1f, 0.67f),
-            new Vector2(0.9f, 0.9f), 40);
-        CreateButton(overlay.transform, "Continuar", new Vector2(0.5f, 0.56f), resume);
-        CreateButton(overlay.transform, "Recomeçar", new Vector2(0.5f, 0.41f), restart);
-        CreateButton(overlay.transform, "Menu principal", new Vector2(0.5f, 0.26f), menu);
+        background.color = new Color(0.02f, 0.035f, 0.07f, 0.78f);
+
+        GameObject panel = new GameObject("Pause Panel", typeof(RectTransform), typeof(Image));
+        panel.transform.SetParent(overlay.transform, false);
+        RectTransform panelRect = panel.GetComponent<RectTransform>();
+        panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+        panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+        panelRect.pivot = new Vector2(0.5f, 0.5f);
+        panelRect.sizeDelta = new Vector2(480f, 430f);
+        panel.GetComponent<Image>().color = new Color(0.07f, 0.10f, 0.16f, 0.96f);
+
+        CreateText(panel.transform, "Paused", "PAUSA", new Vector2(0.1f, 0.74f),
+            new Vector2(0.9f, 0.94f), 42);
+        CreateButton(panel.transform, "Continuar", new Vector2(0.5f, 0.57f), resume);
+        CreateButton(panel.transform, "Recomeçar", new Vector2(0.5f, 0.38f), restart);
+        CreateButton(panel.transform, "Menu principal", new Vector2(0.5f, 0.19f), menu);
         overlay.SetActive(false);
     }
 
@@ -41,7 +51,7 @@ public class PauseMenuUi : MonoBehaviour
             overlay.transform.SetAsLastSibling();
             overlay.SetActive(true);
             EventSystem eventSystem = EventSystem.current;
-            Transform resumeButton = overlay.transform.Find("Continuar Button");
+            Transform resumeButton = overlay.transform.Find("Pause Panel/Continuar Button");
             if (eventSystem != null && resumeButton != null)
                 eventSystem.SetSelectedGameObject(resumeButton.gameObject);
         }

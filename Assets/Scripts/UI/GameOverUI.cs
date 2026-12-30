@@ -23,15 +23,25 @@ public class GameOverUI : MonoBehaviour
             return;
 
         overlay = CreatePanel(canvas.transform, "Game Over");
-        resultText = CreateText(overlay.transform, "MatchResult", "Match complete", 38);
+
+        GameObject panel = new GameObject("Game Over Panel", typeof(RectTransform), typeof(Image));
+        panel.transform.SetParent(overlay.transform, false);
+        RectTransform panelRect = panel.GetComponent<RectTransform>();
+        panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+        panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+        panelRect.pivot = new Vector2(0.5f, 0.5f);
+        panelRect.sizeDelta = new Vector2(500f, 360f);
+        panel.GetComponent<Image>().color = new Color(0.07f, 0.10f, 0.16f, 0.96f);
+
+        resultText = CreateText(panel.transform, "MatchResult", "Fim de Jogo", 40);
         RectTransform resultRect = resultText.rectTransform;
-        resultRect.anchorMin = new Vector2(0.1f, 0.64f);
-        resultRect.anchorMax = new Vector2(0.9f, 0.88f);
+        resultRect.anchorMin = new Vector2(0.08f, 0.66f);
+        resultRect.anchorMax = new Vector2(0.92f, 0.92f);
         resultRect.offsetMin = Vector2.zero;
         resultRect.offsetMax = Vector2.zero;
 
-        CreateButton(overlay.transform, "Jogar novamente", new Vector2(0.5f, 0.51f), restartAction);
-        CreateButton(overlay.transform, "Menu principal", new Vector2(0.5f, 0.36f), menuAction);
+        CreateButton(panel.transform, "Jogar novamente", new Vector2(0.5f, 0.45f), restartAction);
+        CreateButton(panel.transform, "Menu principal", new Vector2(0.5f, 0.22f), menuAction);
         overlay.SetActive(false);
     }
 
@@ -56,7 +66,7 @@ public class GameOverUI : MonoBehaviour
     private void SelectButton(string buttonName)
     {
         EventSystem eventSystem = EventSystem.current;
-        Transform button = overlay.transform.Find(buttonName);
+        Transform button = overlay.transform.Find("Game Over Panel/" + buttonName);
         if (eventSystem != null && button != null)
             eventSystem.SetSelectedGameObject(button.gameObject);
     }
