@@ -14,6 +14,8 @@ public class GameHUD : MonoBehaviour
     private BallController ballController;
     private AndroidControllerReceiver controllerReceiver;
     private AIController aiController;
+    private AIController playerSideAI;
+    private bool isAIVsAI;
 
     private TextMeshProUGUI serveText;
     private TextMeshProUGUI inputModeText;
@@ -73,8 +75,8 @@ public class GameHUD : MonoBehaviour
         TextMeshProUGUI controls = CreateText(
             hintBar.transform,
             "ControlsHint",
-            "Mover: Rato / WASD / Setas   •   Profundidade: Scroll / Q E   •   Servir: Clique Esq. / Espaço",
-            18,
+            "Mover: Rato / WASD   •   Atacar (Z): Clique Dir. / Scroll / Q E   •   Servir: Clique Esq. / Espaço",
+            17,
             TextAlignmentOptions.Center);
         Stretch(controls.rectTransform);
     }
@@ -92,20 +94,29 @@ public class GameHUD : MonoBehaviour
 
         if (serveText != null && scoreManager != null)
         {
-            serveText.text = scoreManager.IsPlayerServing
-                ? "Serviço: Tu"
-                : "Serviço: IA";
+            if (isAIVsAI)
+                serveText.text = scoreManager.IsPlayerServing ? "Serviço: IA 1 (Base)" : "Serviço: IA 2 (Topo)";
+            else
+                serveText.text = scoreManager.IsPlayerServing ? "Serviço: Tu" : "Serviço: IA";
         }
 
         if (inputModeText != null)
         {
-            bool androidConnected = controllerReceiver != null && controllerReceiver.IsConnected;
-            inputModeText.text = androidConnected
-                ? "Android: Ligado"
-                : "Controlo: Rato / Teclado";
-            inputModeText.color = androidConnected
-                ? new Color(0.45f, 0.92f, 0.55f, 1f)
-                : new Color(0.75f, 0.83f, 0.94f, 1f);
+            if (isAIVsAI)
+            {
+                inputModeText.text = "Modo: IA vs IA (Auto-estudo)";
+                inputModeText.color = new Color(0.95f, 0.70f, 0.25f, 1f);
+            }
+            else
+            {
+                bool androidConnected = controllerReceiver != null && controllerReceiver.IsConnected;
+                inputModeText.text = androidConnected
+                    ? "Android: Ligado"
+                    : "Controlo: Rato / Teclado";
+                inputModeText.color = androidConnected
+                    ? new Color(0.45f, 0.92f, 0.55f, 1f)
+                    : new Color(0.75f, 0.83f, 0.94f, 1f);
+            }
         }
 
         if (statusBannerRoot != null &&
@@ -116,6 +127,12 @@ public class GameHUD : MonoBehaviour
         }
 
         UpdateAITelemetry();
+    }
+
+    public void SetAIVsAIMode(bool enabled, AIController nearAI)
+    {
+        isAIVsAI = enabled;
+        playerSideAI = nearAI;
     }
 
     public void Show()
@@ -231,7 +248,10 @@ public class GameHUD : MonoBehaviour
         if (keyboard != null && keyboard.f1Key.wasPressedThisFrame)
             telemetryForcedToggle = !telemetryForcedToggle;
 
-        bool isAdaptive = aiController.Difficulty == AIDifficulty.Adaptive;
+        RectTransform panelRect = aiTelemetryRoot.GetComponent<RectTransform>();
+        panelRect.sizeDelta = isAIVsAI ? new Vector2(360f, 245f) : new Vector2(340f, 144f);
+
+        bool isAdaptive = isAIVsAI || aiController.Difficulty == AIDifficulty.Adaptive;
         bool shouldShow = isAdaptive ^ telemetryForcedToggle;
         aiTelemetryRoot.SetActive(shouldShow);
         if (!shouldShow)
@@ -241,6 +261,24 @@ public class GameHUD : MonoBehaviour
         string lastZone = learner.LastChosenAttackZone >= 0
             ? AdaptiveAILearner.ZoneName(learner.LastChosenAttackZone)
             : "-";
+
+        if (isAIVsAI && playerSideAI != null)
+        {
+            AdaptiveAILearner nearLearner = playerSideAI.Learner;
+            string nearZone = nearLearner.LastChosenAttackZone >= 0
+                ? AdaptiveAILearner.ZoneName(nearLearner.LastChosenAttackZone)
+                : "-";
+
+            aiTelemetryText.text =
+                $"<b>IA vs IA (Auto-estudo)</b>  (F1 ocultar)\n" +
+                $"<b>IA 1 (Base):</b> Amostras {nearLearner.TotalObservations} | ε {nearLearner.GetCurrentEpsilon():P0}\n" +
+                $"  Lê IA 2: E:{nearLearner.GetZoneTendency(0):P0} C:{nearLearner.GetZoneTendency(1):P0} D:{nearLearner.GetZoneTendency(2):P0}\n" +
+                $"  Q: E:{nearLearner.GetZoneQValue(0):+0.00;-0.00;0.00} C:{nearLearner.GetZoneQValue(1):+0.00;-0.00;0.00} D:{nearLearner.GetZoneQValue(2):+0.00;-0.00;0.00} | Alvo: {nearZone}\n" +
+                $"<b>IA 2 (Topo):</b> Amostras {learner.TotalObservations} | ε {learner.GetCurrentEpsilon():P0}\n" +
+                $"  Lê IA 1: E:{learner.GetZoneTendency(0):P0} C:{learner.GetZoneTendency(1):P0} D:{learner.GetZoneTendency(2):P0}\n" +
+                $"  Q: E:{learner.GetZoneQValue(0):+0.00;-0.00;0.00} C:{learner.GetZoneQValue(1):+0.00;-0.00;0.00} D:{learner.GetZoneQValue(2):+0.00;-0.00;0.00} | Alvo: {lastZone}";
+            return;
+        }
 
         aiTelemetryText.text =
             $"<b>IA: {aiController.Difficulty}</b>  (F1 ocultar)\n" +

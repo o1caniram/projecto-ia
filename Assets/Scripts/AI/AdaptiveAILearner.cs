@@ -10,10 +10,10 @@ public class AdaptiveAILearner
     public const int ZoneCount = 3;
 
     private const float TableHalfWidth = 0.7625f;
-    private const float LearningRatePattern = 0.25f;
-    private const float LearningRateQ = 0.30f;
-    private const float InitialEpsilon = 0.35f;
-    private const float MinEpsilon = 0.10f;
+    private const float LearningRatePattern = 0.45f;
+    private const float LearningRateQ = 0.45f;
+    private const float InitialEpsilon = 0.20f;
+    private const float MinEpsilon = 0.05f;
 
     // P(zonaDeDestinoNaIA | zonaDoJogador)
     private readonly float[,] transitionWeights = new float[ZoneCount, ZoneCount];
@@ -134,7 +134,7 @@ public class AdaptiveAILearner
 
     public float GetCurrentEpsilon()
     {
-        return Mathf.Max(MinEpsilon, InitialEpsilon - totalShotsEvaluated * 0.015f);
+        return Mathf.Max(MinEpsilon, InitialEpsilon - totalShotsEvaluated * 0.03f);
     }
 
     public bool ShouldExplore()

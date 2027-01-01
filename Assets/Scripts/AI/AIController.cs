@@ -3,7 +3,8 @@ using UnityEngine;
 
 public class AIController : MonoBehaviour
 {
-    private const float AdaptiveProgressPerRally = 0.1f;
+    private const float AdaptiveStartProgress = 0.45f;
+    private const float AdaptiveProgressPerRally = 0.18f;
 
     [Header("AI Settings")]
     [SerializeField] private Transform ball;
@@ -26,13 +27,16 @@ public class AIController : MonoBehaviour
 
     [Header("Difficulty")]
     [SerializeField] private AIDifficulty difficulty = AIDifficulty.Medium;
+    [SerializeField] private float courtSideSign = 1f;
     private BallLandingIndicator landingIndicator;
-    private PaddleController playerPaddle;
+    private Transform opponentPaddle;
+    private BallController ballController;
 
     public AIDifficulty Difficulty => difficulty;
+    public float CourtSideSign => courtSideSign;
     public AdaptiveAILearner Learner { get; } = new AdaptiveAILearner();
     public float AdaptiveChallengeProgress => adaptiveChallengeProgress;
-    public float PlayerPaddleX => playerPaddle != null ? playerPaddle.transform.position.x : 0f;
+    public float PlayerPaddleX => opponentPaddle != null ? opponentPaddle.position.x : 0f;
 
     [Header("Bounce Prediction")]
     [SerializeField] private float tableHeight = 0.785f;
@@ -57,9 +61,9 @@ public class AIController : MonoBehaviour
         if (ball == null || ballRb == null)
             return;
 
-        // Verificar se a bola está a aproximar-se da IA
-        bool ballComingToAI = ball.position.z > 0f &&
-                             ballRb.linearVelocity.z > 0f;
+        // Verificar se a bola está a aproximar-se desta IA
+        bool ballComingToAI = ball.position.z * courtSideSign > 0f &&
+                             ballRb.linearVelocity.z * courtSideSign > 0f;
 
         if (!ballComingToAI)
         {
@@ -88,9 +92,22 @@ public class AIController : MonoBehaviour
 
         // Prever onde a bola estará
         Vector3 predictedPosition;
-        if (!TryPredictBallPosition(out predictedPosition))
+        bool willBounceBeforePaddle;
+        if (!TryPredictBallPosition(out predictedPosition, out willBounceBeforePaddle))
         {
             MoveToHomePosition();
+            return;
+        }
+
+        // Evitar falta de obstrução: se a bola ainda não ressaltou no campo da IA e vai passar alta/fora sem ressaltar, desviar
+        if (ballController != null &&
+            !ballController.IsServe &&
+            !ballController.HasBouncedOnReceiverSide &&
+            !willBounceBeforePaddle)
+        {
+            float dodgeX = predictedPosition.x >= 0f ? minX : maxX;
+            float newDodgeX = Mathf.MoveTowards(transform.position.x, dodgeX, moveSpeed * Time.deltaTime);
+            transform.position = new Vector3(Mathf.Clamp(newDodgeX, minX, maxX), homeY, transform.position.z);
             return;
         }
 
@@ -128,15 +145,31 @@ public class AIController : MonoBehaviour
         if (ball != null)
         {
             ballRb = ball.GetComponent<Rigidbody>();
+            ballController = ball.GetComponent<BallController>();
         }
 
-        playerPaddle = FindAnyObjectByType<PaddleController>();
+        if (opponentPaddle == null)
+        {
+            PaddleController foundPlayer = FindAnyObjectByType<PaddleController>();
+            if (foundPlayer != null && foundPlayer.transform != transform)
+                opponentPaddle = foundPlayer.transform;
+        }
 
         landingIndicator = GetComponent<BallLandingIndicator>();
-        if (landingIndicator == null)
+        if (landingIndicator == null && courtSideSign > 0f)
             landingIndicator = gameObject.AddComponent<BallLandingIndicator>();
 
-        landingIndicator.Initialize(ball, difficulty, tableHeight, bounceRestitution);
+        if (landingIndicator != null)
+            landingIndicator.Initialize(ball, difficulty, tableHeight, bounceRestitution);
+    }
+
+    public void ConfigureForSide(Transform ballTransform, Transform opponentTransform, float sideSign)
+    {
+        ball = ballTransform;
+        ballRb = ball != null ? ball.GetComponent<Rigidbody>() : null;
+        ballController = ball != null ? ball.GetComponent<BallController>() : null;
+        opponentPaddle = opponentTransform;
+        courtSideSign = sideSign >= 0f ? 1f : -1f;
     }
 
     public void SetDifficulty(AIDifficulty newDifficulty)
@@ -144,7 +177,9 @@ public class AIController : MonoBehaviour
         difficulty = System.Enum.IsDefined(typeof(AIDifficulty), newDifficulty)
             ? newDifficulty
             : AIDifficulty.Medium;
-        adaptiveChallengeProgress = 0f;
+        adaptiveChallengeProgress = difficulty == AIDifficulty.Adaptive
+            ? AdaptiveStartProgress
+            : 0f;
         if (difficulty == AIDifficulty.Adaptive)
             Learner.Reset();
 
@@ -166,12 +201,13 @@ public class AIController : MonoBehaviour
     }
 
 
-    private bool TryPredictBallPosition(out Vector3 predictedPosition)
+    private bool TryPredictBallPosition(out Vector3 predictedPosition, out bool willBounceBeforePaddle)
     {
         // Start from the live rigidbody state each frame so Unity-resolved
         // net or paddle deflections are reflected without guessing future hits.
         predictedPosition = ball.position;
         Vector3 predictedVelocity = ballRb.linearVelocity;
+        willBounceBeforePaddle = false;
 
         float bounceHeight = tableHeight + 0.02f;
         float simulationStep = 0.01f;
@@ -186,7 +222,7 @@ public class AIController : MonoBehaviour
                 predictionTime - elapsedTime
             );
 
-            SimulateTrajectoryStep(
+            bool bounced = SimulateTrajectoryStep(
                 ref predictedPosition,
                 ref predictedVelocity,
                 delta,
@@ -196,6 +232,14 @@ public class AIController : MonoBehaviour
                 tableHalfLength
             );
 
+            if (bounced &&
+                predictedPosition.z * courtSideSign > 0f &&
+                Mathf.Abs(predictedPosition.z) <= tableHalfLength &&
+                Mathf.Abs(predictedPosition.x) <= tableHalfWidth)
+            {
+                willBounceBeforePaddle = true;
+            }
+
             elapsedTime += delta;
 
             if (predictedPosition.y < minY - paddleHalfHeight)
@@ -204,7 +248,7 @@ public class AIController : MonoBehaviour
             if (Mathf.Abs(predictedPosition.x) > paddleReach)
                 return false;
 
-            if (predictedPosition.z >= transform.position.z)
+            if (predictedPosition.z * courtSideSign >= transform.position.z * courtSideSign)
             {
                 return predictedPosition.y >= minY - paddleHalfHeight &&
                        predictedPosition.y <= maxY + paddleHalfHeight;
@@ -299,10 +343,10 @@ public class AIController : MonoBehaviour
                 break;
 
             case AIDifficulty.Adaptive:
-                moveSpeed = Mathf.Lerp(3f, 5.8f, adaptiveChallengeProgress);
-                errorMargin = Mathf.Lerp(0.20f, 0.02f, adaptiveChallengeProgress);
-                predictionTime = Mathf.Lerp(0.15f, 0.38f, adaptiveChallengeProgress);
-                reactionDelay = Mathf.Lerp(0.45f, 0.08f, adaptiveChallengeProgress);
+                moveSpeed = Mathf.Lerp(3f, 5.2f, adaptiveChallengeProgress);
+                errorMargin = Mathf.Lerp(0.20f, 0.055f, adaptiveChallengeProgress);
+                predictionTime = Mathf.Lerp(0.15f, 0.36f, adaptiveChallengeProgress);
+                reactionDelay = Mathf.Lerp(0.45f, 0.11f, adaptiveChallengeProgress);
                 break;
         }
     }

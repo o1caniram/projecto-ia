@@ -20,6 +20,7 @@ public class MainMenuUI : MonoBehaviour
     private bool isVisible = true;
 
     public event System.Action StartRequested;
+    public event System.Action StartAIVsAIRequested;
     public event System.Action QuitRequested;
 
     public AIDifficulty SelectedDifficulty => selectedDifficulty;
@@ -117,13 +118,25 @@ public class MainMenuUI : MonoBehaviour
             panel.transform,
             "Start Button",
             "JOGAR",
-            new Vector2(0f, -152f),
-            new Vector2(440f, 74f),
+            new Vector2(-150f, -152f),
+            new Vector2(280f, 70f),
             SelectedColor,
             () => StartRequested?.Invoke());
         TextMeshProUGUI startLabel = startButton.GetComponentInChildren<TextMeshProUGUI>();
-        startLabel.fontSize = 26;
+        startLabel.fontSize = 24;
         startLabel.fontStyle = FontStyles.Bold;
+
+        Button aiVsAiButton = CreateButton(
+            panel.transform,
+            "AIvsAI Button",
+            "IA vs IA (AUTO-ESTUDO)",
+            new Vector2(150f, -152f),
+            new Vector2(290f, 70f),
+            AdaptiveSelectedColor,
+            () => StartAIVsAIRequested?.Invoke());
+        TextMeshProUGUI aiVsAiLabel = aiVsAiButton.GetComponentInChildren<TextMeshProUGUI>();
+        aiVsAiLabel.fontSize = 19;
+        aiVsAiLabel.fontStyle = FontStyles.Bold;
 
         CreateButton(
             panel.transform,

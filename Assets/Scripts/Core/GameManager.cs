@@ -18,6 +18,8 @@ public class GameManager : MonoBehaviour
     private bool isPaused;
     private bool isGameOver;
     private bool menuShowing = true;
+    private PaddleController playerPaddleController;
+    private AIController playerSideAI;
 
     private void Awake()
     {
@@ -29,6 +31,7 @@ public class GameManager : MonoBehaviour
             aiController = FindAnyObjectByType<AIController>();
         if (controllerReceiver == null)
             controllerReceiver = FindAnyObjectByType<AndroidControllerReceiver>();
+        playerPaddleController = FindAnyObjectByType<PaddleController>();
 
         Canvas canvas = FindAnyObjectByType<Canvas>();
         if (canvas == null)
@@ -69,6 +72,7 @@ public class GameManager : MonoBehaviour
         pauseMenuUI.Initialize(ResumeGame, RestartMatch, ReturnToMenu, QuitGame);
 
         mainMenu.StartRequested += StartMatch;
+        mainMenu.StartAIVsAIRequested += StartAIVsAIMatch;
         mainMenu.QuitRequested += QuitGame;
         gameHud.PauseRequested += PauseGame;
         if (scoreManager != null)
@@ -94,6 +98,7 @@ public class GameManager : MonoBehaviour
         if (mainMenu != null)
         {
             mainMenu.StartRequested -= StartMatch;
+            mainMenu.StartAIVsAIRequested -= StartAIVsAIMatch;
             mainMenu.QuitRequested -= QuitGame;
         }
         if (gameHud != null)
@@ -135,12 +140,31 @@ public class GameManager : MonoBehaviour
     private void StartMatch()
     {
         DiscardPendingServeRequest();
+        ConfigurePlayerSideAI(false);
 
         if (aiController != null && mainMenu != null)
             aiController.SetDifficulty(mainMenu.SelectedDifficulty);
         if (ballController != null && mainMenu != null)
             ballController.SetDifficulty(mainMenu.SelectedDifficulty);
 
+        BeginMatchCommon();
+    }
+
+    private void StartAIVsAIMatch()
+    {
+        DiscardPendingServeRequest();
+        ConfigurePlayerSideAI(true);
+
+        if (aiController != null)
+            aiController.SetDifficulty(AIDifficulty.Adaptive);
+        if (ballController != null)
+            ballController.SetDifficulty(AIDifficulty.Adaptive);
+
+        BeginMatchCommon();
+    }
+
+    private void BeginMatchCommon()
+    {
         if (scoreManager != null)
             scoreManager.ResetMatch();
 
@@ -156,6 +180,41 @@ public class GameManager : MonoBehaviour
         SetBallSimulation(true);
         if (ballController != null)
             ballController.ResetBall();
+    }
+
+    private void ConfigurePlayerSideAI(bool enableAIVsAI)
+    {
+        if (playerPaddleController == null)
+            playerPaddleController = FindAnyObjectByType<PaddleController>();
+
+        if (enableAIVsAI && playerPaddleController != null)
+        {
+            playerPaddleController.enabled = false;
+            if (playerSideAI == null)
+                playerSideAI = playerPaddleController.GetComponent<AIController>();
+            if (playerSideAI == null)
+                playerSideAI = playerPaddleController.gameObject.AddComponent<AIController>();
+
+            playerSideAI.ConfigureForSide(
+                ballController != null ? ballController.transform : null,
+                aiController != null ? aiController.transform : null,
+                -1f
+            );
+            playerSideAI.enabled = true;
+            playerSideAI.SetDifficulty(AIDifficulty.Adaptive);
+        }
+        else
+        {
+            if (playerSideAI != null)
+                playerSideAI.enabled = false;
+            if (playerPaddleController != null)
+                playerPaddleController.enabled = true;
+        }
+
+        if (ballController != null)
+            ballController.SetAIVsAIMode(enableAIVsAI, enableAIVsAI ? playerSideAI : null);
+        if (gameHud != null)
+            gameHud.SetAIVsAIMode(enableAIVsAI, enableAIVsAI ? playerSideAI : null);
     }
 
     private void PauseGame()
@@ -182,7 +241,10 @@ public class GameManager : MonoBehaviour
 
     private void RestartMatch()
     {
-        StartMatch();
+        if (playerSideAI != null && playerSideAI.enabled)
+            StartAIVsAIMatch();
+        else
+            StartMatch();
     }
 
     private void QuitGame()
@@ -196,6 +258,7 @@ public class GameManager : MonoBehaviour
 
     private void ReturnToMenu()
     {
+        ConfigurePlayerSideAI(false);
         if (scoreManager != null)
             scoreManager.ResetMatch();
 

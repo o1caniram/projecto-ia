@@ -17,10 +17,11 @@ public static class ShotPlanner
     public static bool TryPlanBestShot(
         Vector3 origin,
         float speed,
-        float playerX,
+        float opponentX,
         AdaptiveAILearner learner,
         out Vector3 plannedVelocity,
-        out int chosenZone)
+        out int chosenZone,
+        float targetSideSign = -1f)
     {
         plannedVelocity = Vector3.zero;
         chosenZone = 1;
@@ -43,10 +44,10 @@ public static class ShotPlanner
 
             for (int zi = 0; zi < CandidateZ.Length; zi++)
             {
-                float tz = CandidateZ[zi];
+                float tz = Mathf.Abs(CandidateZ[zi]) * targetSideSign;
                 Vector3 target = new Vector3(tx, TableHeight + 0.02f, tz);
 
-                if (!TryComputeShotVelocity(origin, target, speed, out Vector3 candidateVel))
+                if (!TryComputeShotVelocity(origin, target, speed, targetSideSign, out Vector3 candidateVel))
                     continue;
 
                 feasibleCount++;
@@ -56,12 +57,12 @@ public static class ShotPlanner
                     exploredZone = zone;
                 }
 
-                float distanceFromPlayer = Mathf.Abs(tx - playerX);
+                float distanceFromOpponent = Mathf.Abs(tx - opponentX);
                 float edgeRisk = Mathf.Max(0f, Mathf.Abs(tx) - 0.35f) * 0.55f;
-                float depthBonus = Mathf.InverseLerp(-0.52f, -1.05f, tz) * 0.15f;
+                float depthBonus = Mathf.InverseLerp(0.52f, 1.05f, Mathf.Abs(tz)) * 0.15f;
                 float qBonus = learner != null ? learner.GetZoneQValue(zone) * 0.85f : 0f;
 
-                float score = distanceFromPlayer + depthBonus + qBonus - edgeRisk;
+                float score = distanceFromOpponent + depthBonus + qBonus - edgeRisk;
                 if (score > bestScore)
                 {
                     bestScore = score;
@@ -90,6 +91,7 @@ public static class ShotPlanner
         Vector3 origin,
         Vector3 target,
         float speed,
+        float targetSideSign,
         out Vector3 velocity)
     {
         velocity = Vector3.zero;
@@ -114,7 +116,7 @@ public static class ShotPlanner
         velocity = dir.normalized * speed;
 
         // Verificar se a bola passa acima da rede em z = 0
-        if (velocity.z >= -0.05f || origin.z <= 0f)
+        if (velocity.z * targetSideSign <= 0.05f || origin.z * targetSideSign >= 0f)
             return false;
 
         float timeToNet = -origin.z / velocity.z;
