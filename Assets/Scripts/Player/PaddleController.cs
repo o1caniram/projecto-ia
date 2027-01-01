@@ -36,6 +36,7 @@ public class PaddleController : MonoBehaviour
     [Header("Controlo por Rato")]
     [SerializeField] private bool enableMouseControl = true;
     [SerializeField] private float mouseDepthStep = 0.08f;
+    [SerializeField] private float attackDepthZ = -0.45f;
 
     [Header("Feedback Visual")]
     [SerializeField] private float basePitchX = 16f;
@@ -43,21 +44,29 @@ public class PaddleController : MonoBehaviour
     [SerializeField] private float positionYawAngle = 10f;
     [SerializeField] private float maxTiltAngle = 35f;
     [SerializeField] private float tiltResponsiveness = 12f;
+    [SerializeField] private float hitPulseScale = 1.12f;
+    [SerializeField] private float hitPulseDuration = 0.10f;
 
     [Header("Diagnóstico")]
     [SerializeField] private bool logDiagnostics = false;
 
     private Vector3 initialPosition;
     private Quaternion initialRotation;
+    private Vector3 initialScale;
     private Vector3 previousPosition;
+    private Vector3 currentVelocity;
     private float mouseTargetZ;
     private bool usingMouseControl;
+    private float hitPulseTimer;
     private float logTimer;
+
+    public Vector3 CurrentVelocity => currentVelocity;
 
     private void Awake()
     {
         initialPosition = transform.position;
         initialRotation = transform.rotation;
+        initialScale = transform.localScale;
         previousPosition = initialPosition;
         mouseTargetZ = initialPosition.z;
 
@@ -85,13 +94,22 @@ public class PaddleController : MonoBehaviour
         }
 
         UpdatePaddleTilt();
+        UpdateHitPulse();
+    }
+
+    public void TriggerHitPulse()
+    {
+        hitPulseTimer = hitPulseDuration;
     }
 
     public void ResetForNextPoint()
     {
         transform.position = initialPosition;
         transform.rotation = initialRotation;
+        transform.localScale = initialScale;
         previousPosition = initialPosition;
+        currentVelocity = Vector3.zero;
+        hitPulseTimer = 0f;
         mouseTargetZ = initialPosition.z;
     }
 
@@ -166,14 +184,18 @@ public class PaddleController : MonoBehaviour
         if (Time.deltaTime <= 0f)
             return;
 
-        float horizontalVelocity = (transform.position.x - previousPosition.x) / Time.deltaTime;
+        currentVelocity = Vector3.ClampMagnitude(
+            (transform.position - previousPosition) / Time.deltaTime,
+            12f
+        );
+        float horizontalVelocity = currentVelocity.x;
         previousPosition = transform.position;
 
+        // Direita (+X) inclina o topo para a direita e o cabo para a esquerda (Z negativo)
         float halfWidth = Mathf.Max(0.01f, (maxX - minX) * 0.5f);
         float centerX = (minX + maxX) * 0.5f;
         float normalizedX = Mathf.Clamp((transform.position.x - centerX) / halfWidth, -1f, 1f);
 
-        // Direita (+X) inclina o topo para a direita e o cabo para a esquerda (Z negativo)
         float targetRollZ = Mathf.Clamp(
             -normalizedX * positionRollAngle - horizontalVelocity * 2.0f,
             -maxTiltAngle,
@@ -184,6 +206,20 @@ public class PaddleController : MonoBehaviour
         Quaternion targetRotation = initialRotation * Quaternion.Euler(basePitchX, targetYawY, targetRollZ);
         float blend = 1f - Mathf.Exp(-tiltResponsiveness * Time.deltaTime);
         transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, blend);
+    }
+
+    private void UpdateHitPulse()
+    {
+        if (hitPulseTimer <= 0f)
+        {
+            transform.localScale = initialScale;
+            return;
+        }
+
+        hitPulseTimer = Mathf.Max(0f, hitPulseTimer - Time.deltaTime);
+        float progress = hitPulseDuration > 0f ? hitPulseTimer / hitPulseDuration : 0f;
+        float scaleFactor = Mathf.Lerp(1f, hitPulseScale, progress);
+        transform.localScale = initialScale * scaleFactor;
     }
 
     private float ApplyDeadZone(float value)
@@ -254,10 +290,14 @@ public class PaddleController : MonoBehaviour
         float targetY = Mathf.Lerp(minY, maxY, normY);
 
         float smoothing = 1f - Mathf.Exp(-followSmoothing * Time.deltaTime);
+        float desiredZ = mouse.rightButton.isPressed
+            ? Mathf.Clamp(attackDepthZ, minZ, maxZ)
+            : mouseTargetZ;
+
         Vector3 smoothed = transform.position;
         smoothed.x = Mathf.Lerp(smoothed.x, targetX, smoothing);
         smoothed.y = Mathf.Lerp(smoothed.y, targetY, smoothing);
-        smoothed.z = Mathf.Lerp(smoothed.z, mouseTargetZ, smoothing);
+        smoothed.z = Mathf.Lerp(smoothed.z, desiredZ, smoothing);
         transform.position = smoothed;
     }
 
